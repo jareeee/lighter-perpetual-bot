@@ -1,0 +1,22 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+
+# Real strategy files and fixtures generated from them are secret (see CONTRACT.md).
+# Only the dummy examples in examples/ may be committed.
+strategy*.json
+!examples/*.example.json
+parity-v1.json
+strategy-invalid-v1.json
+/strategies/
+/fixtures/
+
+# Model weights and market data
+*.pth
+*.parquet
+data/
+
+# Build output and OS files
+/bin/
+.DS_Store
