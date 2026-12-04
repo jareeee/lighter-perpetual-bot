@@ -8,7 +8,8 @@ import (
 
 // Parse decodes a strategy file strictly. Every object must have exactly the
 // contract's fields, integer fields must be JSON integer literals, and
-// floats must be finite. Any violation is an *InvalidError.
+// floats must be finite. The value rules (see validate) are applied after
+// decoding. Any violation is an *InvalidError.
 func Parse(data []byte) (Strategy, error) {
 	root, err := parseTree(data)
 	if err != nil {
@@ -53,6 +54,9 @@ func Parse(data []byte) (Strategy, error) {
 	}
 	if d.err != nil {
 		return Strategy{}, d.err
+	}
+	if err := validate(&s); err != nil {
+		return Strategy{}, err
 	}
 	return s, nil
 }
