@@ -4,10 +4,31 @@ Goal: a public Go repo that loads a strategy file strictly, evaluates a boundary
 
 Ground rules for every step:
 
-- Each step is one branch and one pull request. The user reviews and merges. The next PR starts only after the previous one is merged.
+- Each step is split into small pull requests with one concern each, about 300 changed lines or fewer (generated fixtures not counted). The user reviews and merges. A PR that depends on another is opened only after that one is merged.
 - The repo is public from the first push. Never `git add .`: stage files by name, and run `pre-commit run --all-files` before pushing.
 - `CONTRACT.md` is never edited here. It changes in the private repo first and is copied over byte-identical.
 - Examples, fixtures and tests contain dummy numbers only.
+
+## PR sequence
+
+| PR | Branch | Concern | Depends on |
+|---|---|---|---|
+| 1 | `chore/scaffold` | Module, docs, lint, pre-commit, CI, strategy guard (merged) | - |
+| 2a | `feat/strategy-parser` | Strict JSON token parser: exact fields, duplicate keys, integer literals, finite floats | 1 |
+| 2b | `feat/strategy-rules` | Value rules from `CONTRACT.md` "Validation rules", and `Load` with SHA-256 | 2a |
+| 2c | `feat/example-strategies` | The two dummy strategies in `examples/` | 2b |
+| 3a | `feat/parity-fixture-format` | Strict loading of both fixture formats | 2c |
+| 3b | `feat/dummy-fixture-generator` | `scripts/gen_dummy_fixtures.py` and `Makefile` | 3a |
+| 3c | `test/dummy-fixtures` | Generated dummy fixtures, and the invalid-fixture test | 3b |
+| 4a | `feat/close-log-return` | `close_log_return` returns and lag selection, and the feature registry | 1 |
+| 4b | `feat/linear-model` | `Predict` and `Sign` | 1 |
+| 5a | `feat/evaluate-checks` | The seven input checks in contract order | 2b |
+| 5b | `feat/evaluate-parity` | The evaluation path and the parity runner, with tests on the dummy fixtures | 3c, 4a, 4b, 5a |
+| 6a | `feat/verify-cli` | `bot verify`: hash check and running the cases | 5b |
+| 6b | `feat/verify-output` | Per-case output, `--show-values`, exit codes, golden tests | 6a |
+| 6c | `docs/verify-readme` | `.env.example` and README usage | 6b |
+
+The step sections below describe what each group of PRs builds and how it is verified.
 
 ## Step 0: tools and the initial commit (directly on `main`)
 
@@ -33,7 +54,7 @@ Verify:
 - `git check-ignore strategies/x.json fixtures/parity-v1.json .env` ignores all three.
 - `git check-ignore examples/strategy.example.json` ignores nothing (exit 1).
 
-## PR 1 `chore/scaffold`: module, docs, lint, pre-commit, CI, strategy guard
+## Step 1 (PR 1): module, docs, lint, pre-commit, CI, strategy guard
 
 Files:
 
@@ -79,7 +100,7 @@ After merge, enable branch protection on `main`:
 - Require status checks `go` and `secrets`, with the names CI actually reports.
 - No force pushes and no deletion.
 
-## PR 2 `feat/strategy-loader`: strict strategy file loading
+## Step 2 (PRs 2a–2c): strict strategy file loading
 
 Files:
 
@@ -115,7 +136,7 @@ Verify:
 - Every rule in `CONTRACT.md` "Validation rules" maps to at least one named test case. The PR description includes a checklist mapping rule to test.
 - `pre-commit run --all-files`, which includes the strategy guard accepting both examples. CI green.
 
-## PR 3 `feat/dummy-fixtures`: dummy fixtures from the Python reference
+## Step 3 (PRs 3a–3c): dummy fixtures from the Python reference
 
 Files:
 
@@ -157,7 +178,7 @@ Verify:
   3. Delete the copy.
 - `go test ./internal/parity/...` passes. CI green.
 
-## PR 4 `feat/features-model`: features and linear model
+## Step 4 (PRs 4a–4b): features and linear model
 
 Files:
 
@@ -181,7 +202,7 @@ Verify:
 - `Predict` and `Sign` on literal `x` inputs give bit-identical results on linux/amd64 (CI) and darwin/arm64 (local). Results that involve `math.Log` are compared within `1e-12` only: Go's `Log` has an assembly path on amd64 and a pure Go path on arm64, so they can differ by an ulp.
 - CI green.
 
-## PR 5 `feat/evaluate`: boundary evaluation and parity tests
+## Step 5 (PRs 5a–5b): boundary evaluation and parity tests
 
 Files:
 
@@ -217,7 +238,7 @@ Verify:
   - drop the bias.
 - CI green.
 
-## PR 6 `feat/verify-cli`: `bot verify`, `.env.example`, README
+## Step 6 (PRs 6a–6c): `bot verify`, `.env.example`, README
 
 Files:
 
@@ -255,7 +276,7 @@ Verify:
 
 ## Done when
 
-- All six PRs are merged and CI is green on `main`.
+- Every PR in the sequence is merged and CI is green on `main`.
 - `bot verify` exits 0 against the real private strategy and fixtures.
 - `gitleaks git` over the full history and `go run ./tools/strategyguard --all` are clean.
 - `diff CONTRACT.md "$PRIVATE_REPO/strategy_export/CONTRACT.md"` is empty.
