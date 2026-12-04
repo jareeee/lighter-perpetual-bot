@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// validDoc is shaped like a strategy file. Its numbers are dummies, and this
-// PR does not check value rules (schema version, hours, lags, ...).
+// validDoc is a valid strategy file with dummy numbers. Tests break it one
+// fragment at a time.
 const validDoc = `{
   "schema_version": 1,
   "name": "dummy-test",
