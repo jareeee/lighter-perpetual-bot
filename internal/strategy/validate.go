@@ -2,13 +2,11 @@ package strategy
 
 import (
 	"regexp"
-	"time"
+
+	"github.com/jareeee/lighter-perpetual-bot/internal/strictjson"
 )
 
-var (
-	utcPattern    = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
-	sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-)
+var sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // validate applies the value rules of CONTRACT.md "Validation rules" to a
 // decoded strategy and returns the first broken one. Reasons name the rule
@@ -47,15 +45,15 @@ func validate(s *Strategy) error {
 	seen := make(map[int]bool, len(s.Features))
 	maxLag := 0
 	for i, f := range s.Features {
-		p := index("features", i)
+		p := strictjson.Index("features", i)
 		if f.Type != "close_log_return" {
-			return invalid(`%s: must be "close_log_return"`, join(p, "type"))
+			return invalid(`%s: must be "close_log_return"`, strictjson.Join(p, "type"))
 		}
 		if f.Lag < 1 {
-			return invalid("%s: must be >= 1", join(p, "lag"))
+			return invalid("%s: must be >= 1", strictjson.Join(p, "lag"))
 		}
 		if seen[f.Lag] {
-			return invalid("%s: repeats the lag of an earlier feature", join(p, "lag"))
+			return invalid("%s: repeats the lag of an earlier feature", strictjson.Join(p, "lag"))
 		}
 		seen[f.Lag] = true
 		maxLag = max(maxLag, f.Lag)
@@ -75,7 +73,7 @@ func validate(s *Strategy) error {
 		return invalid(`signal.type: must be "sign"`)
 	}
 
-	if !validUTC(s.Metadata.TrainedAt) {
+	if _, ok := strictjson.ParseUTC(s.Metadata.TrainedAt); !ok {
 		return invalid("metadata.trained_at: must be a valid UTC time formatted YYYY-MM-DDTHH:MM:SSZ")
 	}
 	if s.Metadata.SourceModelFile == "" {
@@ -85,16 +83,4 @@ func validate(s *Strategy) error {
 		return invalid("metadata.source_model_sha256: must be 64 lowercase hex characters")
 	}
 	return nil
-}
-
-// validUTC reports whether v is YYYY-MM-DDTHH:MM:SSZ and a real time. The
-// pattern comes first because time.Parse alone accepts fractional seconds.
-// Year 0 is rejected to match the Python reference, whose datetime starts
-// at year 1.
-func validUTC(v string) bool {
-	if !utcPattern.MatchString(v) {
-		return false
-	}
-	t, err := time.Parse("2006-01-02T15:04:05Z", v)
-	return err == nil && t.Year() >= 1
 }

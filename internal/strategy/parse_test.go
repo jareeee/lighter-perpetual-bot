@@ -56,7 +56,7 @@ func TestParseValid(t *testing.T) {
 
 func TestParseRejects(t *testing.T) {
 	// Each case replaces one fragment of validDoc. Duplicate keys and NaN
-	// literals are rejected earlier, by parseTree (see jsontree_test.go).
+	// literals are rejected earlier, by strictjson.Parse (see internal/strictjson/tree_test.go).
 	tests := []struct{ name, old, new string }{
 		{"unknown top-level field", `"schema_version": 1,`, `"schema_version": 1, "leverage": 3,`},
 		{"missing top-level field", `"symbol": "ETHUSDT",`, ``},
@@ -91,8 +91,16 @@ func TestParseRejects(t *testing.T) {
 
 func TestParseRejectsNonObjectRoot(t *testing.T) {
 	// Syntax errors, duplicate keys and trailing data are covered by the
-	// parseTree tests; here the document is valid JSON but not an object.
+	// strictjson tests; here the document is valid JSON but not an object.
 	assertInvalid(t, `[`+validDoc+`]`)
+}
+
+func TestParseKeepsStrictJSONReason(t *testing.T) {
+	_, err := Parse([]byte(`{"name": "a", "name": "b"}`))
+	var inv *InvalidError
+	if !errors.As(err, &inv) || inv.Reason != `top level: duplicate key "name"` {
+		t.Errorf("error = %v, want *InvalidError with the strictjson reason", err)
+	}
 }
 
 func TestParseErrorOmitsValues(t *testing.T) {
