@@ -1,4 +1,4 @@
-package strategy
+package strictjson
 
 import (
 	"errors"
@@ -7,9 +7,9 @@ import (
 )
 
 func TestParseTreeKeepsStructure(t *testing.T) {
-	root, err := parseTree([]byte(`{"b": [16, 16.0, -1.25e-1], "a": {"s": "x", "t": true, "n": null}}`))
+	root, err := Parse([]byte(`{"b": [16, 16.0, -1.25e-1], "a": {"s": "x", "t": true, "n": null}}`))
 	if err != nil {
-		t.Fatalf("parseTree: %v", err)
+		t.Fatalf("Parse: %v", err)
 	}
 	if got := strings.Join(root.keys, ","); got != "b,a" {
 		t.Errorf("keys = %q, want document order %q", got, "b,a")
@@ -43,16 +43,13 @@ func TestParseTreeRejects(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parseTree([]byte(tt.doc))
-			var inv *InvalidError
-			if !errors.As(err, &inv) {
-				t.Fatalf("error = %v, want *InvalidError", err)
+			_, err := Parse([]byte(tt.doc))
+			var e *Error
+			if !errors.As(err, &e) {
+				t.Fatalf("error = %v, want *Error", err)
 			}
-			if inv.Code() != CodeInvalidStrategy {
-				t.Errorf("Code() = %q, want %q", inv.Code(), CodeInvalidStrategy)
-			}
-			if !strings.Contains(inv.Reason, tt.reason) {
-				t.Errorf("reason = %q, want it to contain %q", inv.Reason, tt.reason)
+			if !strings.Contains(e.Reason, tt.reason) {
+				t.Errorf("reason = %q, want it to contain %q", e.Reason, tt.reason)
 			}
 		})
 	}
@@ -60,7 +57,7 @@ func TestParseTreeRejects(t *testing.T) {
 
 func TestParseTreeErrorOmitsDocumentBytes(t *testing.T) {
 	// encoding/json's own message would be "invalid character '9' ...".
-	_, err := parseTree([]byte(`{"w": [0.5, 9x]}`))
+	_, err := Parse([]byte(`{"w": [0.5, 9x]}`))
 	if err == nil || strings.Contains(err.Error(), "9") {
 		t.Errorf("error = %v, want a rejection that does not quote the document", err)
 	}
@@ -70,10 +67,10 @@ func FuzzParseTree(f *testing.F) {
 	f.Add([]byte(`{"a": [1, {"b": null}], "c": "d"}`))
 	f.Add([]byte(`{"a": 1, "a": 2}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_, err := parseTree(data)
-		var inv *InvalidError
-		if err != nil && !errors.As(err, &inv) {
-			t.Fatalf("error %v is not an *InvalidError", err)
+		_, err := Parse(data)
+		var e *Error
+		if err != nil && !errors.As(err, &e) {
+			t.Fatalf("error %v is not an *Error", err)
 		}
 	})
 }

@@ -17,7 +17,8 @@ Ground rules for every step:
 | 2a | `feat/strategy-parser` | Strict JSON token parser: exact fields, duplicate keys, integer literals, finite floats | 1 |
 | 2b | `feat/strategy-rules` | Value rules from `CONTRACT.md` "Validation rules", and `Load` with SHA-256 | 2a |
 | 2c | `feat/example-strategies` | The two dummy strategies in `examples/` | 2b |
-| 3a | `feat/parity-fixture-format` | Strict loading of both fixture formats | 2c |
+| 3a′ | `refactor/strictjson` | Move the strict JSON reader to `internal/strictjson`, so fixtures reuse it | 2c |
+| 3a | `feat/parity-fixture-format` | Strict loading of both fixture formats | 3a′ |
 | 3b | `feat/dummy-fixture-generator` | `scripts/gen_dummy_fixtures.py` and `Makefile` | 3a |
 | 3c | `test/dummy-fixtures` | Generated dummy fixtures, and the invalid-fixture test | 3b |
 | 4a | `feat/close-log-return` | `close_log_return` returns and lag selection, and the feature registry | 1 |
@@ -148,7 +149,7 @@ Files:
 - `internal/parity/testdata/`:
   - `parity-dummy-v1.json` and `invalid-dummy-v1.json`, from the main example.
   - `parity-dummy-flat-v1.json`, from the flat example.
-- `internal/parity/fixture.go`: strict loading of both fixture formats, with timestamps in exact `YYYY-MM-DDTHH:MM:SSZ`.
+- `internal/parity/fixture.go`: strict loading of both fixture formats with `internal/strictjson`, with timestamps in exact `YYYY-MM-DDTHH:MM:SSZ`.
 - `internal/parity/invalid_test.go`: every case in `invalid-dummy-v1.json` is rejected by `strategy.Parse` with `invalid_strategy`.
 
 Generator behaviour (`scripts/gen_dummy_fixtures.py`):
