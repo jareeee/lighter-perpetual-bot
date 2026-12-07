@@ -3,6 +3,7 @@ package strategy
 import (
 	"regexp"
 
+	"github.com/jareeee/lighter-perpetual-bot/internal/features"
 	"github.com/jareeee/lighter-perpetual-bot/internal/strictjson"
 )
 
@@ -46,8 +47,8 @@ func validate(s *Strategy) error {
 	maxLag := 0
 	for i, f := range s.Features {
 		p := strictjson.Index("features", i)
-		if f.Type != "close_log_return" {
-			return invalid(`%s: must be "close_log_return"`, strictjson.Join(p, "type"))
+		if _, ok := features.Lookup(f.Type); !ok {
+			return invalid("%s: must be a known feature type (close_log_return)", strictjson.Join(p, "type"))
 		}
 		if f.Lag < 1 {
 			return invalid("%s: must be >= 1", strictjson.Join(p, "lag"))
