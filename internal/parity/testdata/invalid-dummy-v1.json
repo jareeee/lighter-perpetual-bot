@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "strategy_sha256": "f1c38b250aea5ab2f2266d46848fbaf545b4b37b428066f07f1c55c9d16147b3",
+  "cases": [
+    {
+      "name": "not-json",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "empty-document",
+      "document": "",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "trailing-data",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}} {}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "not-an-object",
+      "document": "[]",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weight-nan-literal",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [NaN, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "bias-infinity-literal",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": Infinity}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "unknown-top-level-field",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}, \"extra\": 1}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "unknown-feature-field",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1, \"extra\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "unknown-model-field",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005, \"extra\": 1}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "unknown-signal-field",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\", \"extra\": 1}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "unknown-metadata-field",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"extra\": 1}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-top-level-field",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-feature-type",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-feature-lag",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\"}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-model-type",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-model-weights",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-model-bias",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15]}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-signal-type",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-trained-at",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "missing-source-model-sha256",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "schema-version-2",
+      "document": "{\"schema_version\": 2, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "schema-version-float",
+      "document": "{\"schema_version\": 1.0, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "schema-version-exponent",
+      "document": "{\"schema_version\": 1e0, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "schema-version-bool",
+      "document": "{\"schema_version\": true, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "name-empty",
+      "document": "{\"schema_version\": 1, \"name\": \"\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "name-not-string",
+      "document": "{\"schema_version\": 1, \"name\": 1, \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "symbol-empty",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "interval-not-12h",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"1h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "interval-not-string",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": 12, \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "start-hour-24",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 24, \"decision_hours_utc\": [12, 24], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "start-hour-negative",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": -1, \"decision_hours_utc\": [-1, 11], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "start-hour-string",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": \"16\", \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "start-hour-bool",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": true, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "decision-hours-descending",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [16, 4], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "decision-hours-wrong-pair",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [5, 17], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "decision-hours-one-entry",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "decision-hours-float",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4.0, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "min-history-equals-max-lag",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 5, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "min-history-bool",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": true, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "features-empty",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [], \"model\": {\"type\": \"linear\", \"weights\": [], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "features-not-list",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": {\"type\": \"close_log_return\", \"lag\": 1}, \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-not-object",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [1, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-type-unknown",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-lag-zero",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 0}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-lag-negative",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": -1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-lag-float",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1.0}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-lag-string",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": \"1\"}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-lag-huge",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 9223372036854775808}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "feature-lag-repeated",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "model-type-unknown",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"logistic\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weights-not-list",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": 0.8, \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weights-one-short",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weights-one-long",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15, 0.8], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weight-string",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [\"0.8\", -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weight-bool",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [true, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weight-null",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [null, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "weight-overflow",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [1e400, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "bias-string",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": \"0.0005\"}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "signal-type-unknown",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"threshold\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "trained-at-not-string",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": 2026, \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "trained-at-date-only",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "trained-at-impossible-date",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-02-30T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "trained-at-fractional-seconds",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00.5Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "trained-at-offset",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00+00:00\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "trained-at-year-zero",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"0000-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "source-model-file-empty",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"\", \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "source-model-file-not-string",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": 1, \"source_model_sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "sha256-uppercase",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"000000000000000000000000000000000000000000000000000000000000000A\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "sha256-short",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"000000000000000000000000000000000000000000000000000000000000000\"}}",
+      "expected_error": "invalid_strategy"
+    },
+    {
+      "name": "sha256-not-hex",
+      "document": "{\"schema_version\": 1, \"name\": \"dummy-eth-12h-linear\", \"symbol\": \"ETHUSDT\", \"interval\": \"12h\", \"candle_start_hour_utc\": 16, \"decision_hours_utc\": [4, 16], \"min_history_candles\": 6, \"features\": [{\"type\": \"close_log_return\", \"lag\": 1}, {\"type\": \"close_log_return\", \"lag\": 2}, {\"type\": \"close_log_return\", \"lag\": 5}], \"model\": {\"type\": \"linear\", \"weights\": [0.8, -0.35, 0.15], \"bias\": 0.0005}, \"signal\": {\"type\": \"sign\"}, \"metadata\": {\"trained_at\": \"2026-01-01T00:00:00Z\", \"source_model_file\": \"dummy.pth\", \"source_model_sha256\": \"gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg\"}}",
+      "expected_error": "invalid_strategy"
+    }
+  ]
+}
