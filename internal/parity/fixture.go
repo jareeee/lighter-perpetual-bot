@@ -7,14 +7,12 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/jareeee/lighter-perpetual-bot/internal/evaluate"
 	"github.com/jareeee/lighter-perpetual-bot/internal/strictjson"
 )
 
 // Candle is one candle of a fixture case, in the order the case lists it.
-type Candle struct {
-	OpenTime time.Time
-	Close    float64
-}
+type Candle = evaluate.Candle
 
 // Case is a boundary the evaluator must accept, with its expected results.
 type Case struct {
