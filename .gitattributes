@@ -1,0 +1,4 @@
+# Fixtures name the SHA-256 of the example strategies' exact bytes, so git
+# must never convert their line endings.
+examples/*.example.json -text
+internal/parity/testdata/*.json -text
