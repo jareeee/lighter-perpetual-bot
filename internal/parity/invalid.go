@@ -2,6 +2,8 @@ package parity
 
 import (
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/jareeee/lighter-perpetual-bot/internal/strategy"
 	"github.com/jareeee/lighter-perpetual-bot/internal/strictjson"
@@ -41,6 +43,13 @@ func ParseInvalidFixture(data []byte) (InvalidFixture, error) {
 			Name:          seen.add(d, c["name"], p),
 			Document:      d.Str(c["document"], strictjson.Join(p, "document")),
 			ExpectedError: d.Str(c["expected_error"], strictjson.Join(p, "expected_error")),
+		}
+		// The JSON decoder turns an unpaired surrogate escape such as \udc80
+		// into U+FFFD without an error, so a document holding U+FFFD may not
+		// be the text the generator wrote. Strategy files are ASCII, so
+		// reject it rather than test the bot against a different document.
+		if d.Err() == nil && strings.ContainsRune(k.Document, utf8.RuneError) {
+			d.Fail(strictjson.Join(p, "document"), "must not contain U+FFFD (it may be a replaced invalid escape)")
 		}
 		if d.Err() == nil && k.ExpectedError != strategy.CodeInvalidStrategy {
 			d.Fail(strictjson.Join(p, "expected_error"), "must be "+strategy.CodeInvalidStrategy)
