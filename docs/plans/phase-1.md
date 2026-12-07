@@ -25,7 +25,7 @@ Ground rules for every step:
 | 3c | `test/dummy-fixtures` | Generated dummy fixtures, and the invalid-fixture test | 3b′ |
 | 4a | `feat/close-log-return` | `close_log_return` returns and lag selection, and the feature registry | 1 |
 | 4b | `feat/linear-model` | `Predict` and `Sign` | 1 |
-| 5a | `feat/evaluate-checks` | The seven input checks in contract order | 2b |
+| 5a | `feat/evaluate-checks` | Input checks 1–6 in contract order (check 7 needs the prediction and comes with 5b) | 2b |
 | 5b | `feat/evaluate-parity` | The evaluation path and the parity runner, with tests on the dummy fixtures | 3c, 4a, 4b, 5a |
 | 6a | `feat/verify-cli` | `bot verify`: hash check and running the cases | 5b |
 | 6b | `feat/verify-output` | Per-case output, `--show-values`, exit codes, golden tests | 6a |
