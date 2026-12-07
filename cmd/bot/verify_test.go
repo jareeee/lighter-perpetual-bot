@@ -5,10 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"flag"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jareeee/lighter-perpetual-bot/internal/parity"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
@@ -25,8 +28,23 @@ func golden(t *testing.T, name, got string) {
 			t.Fatal(err)
 		}
 	}
-	if want := read(t, path); got != want {
-		t.Errorf("output differs from %s (run go test ./cmd/bot -update to accept):\n%s", path, got)
+	want := read(t, path)
+	if got == want {
+		return
+	}
+	g, w := strings.Split(got, "\n"), strings.Split(want, "\n")
+	for i := 0; i < len(g) || i < len(w); i++ {
+		var gl, wl string
+		if i < len(g) {
+			gl = g[i]
+		}
+		if i < len(w) {
+			wl = w[i]
+		}
+		if gl != wl {
+			t.Errorf("%s line %d:\n got  %q\n want %q\n(run go test ./cmd/bot -update to accept)", path, i+1, gl, wl)
+			return
+		}
 	}
 }
 
@@ -131,14 +149,17 @@ func TestVerifyTamperedValueFails(t *testing.T) {
 }
 
 func TestVerifyShowValues(t *testing.T) {
-	code, stdout, _ := runVerify(t, "--strategy", mainStrategy, "--fixture", tamperedFixture(t), "--show-values")
-	if code != 1 || !strings.Contains(stdout, "want 0.987654321 got ") {
+	code, stdout, stderr := runVerify(t, "--strategy", mainStrategy, "--fixture", tamperedFixture(t), "--show-values")
+	if code != 1 || stderr != "" || !strings.Contains(stdout, "want 0.987654321 got ") {
 		t.Errorf("exit %d, stdout %q; want the values of the failing case", code, stdout)
 	}
 }
 
 func TestVerifyGoldenPass(t *testing.T) {
-	_, stdout, _ := runVerify(t, "--strategy", mainStrategy, "--fixture", mainFixture, "--invalid-fixture", invalidFix)
+	code, stdout, stderr := runVerify(t, "--strategy", mainStrategy, "--fixture", mainFixture, "--invalid-fixture", invalidFix)
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit %d, stderr %q; want 0", code, stderr)
+	}
 	golden(t, "verify-pass", stdout)
 }
 
@@ -171,5 +192,21 @@ func TestVerifyReportsEveryHashMismatch(t *testing.T) {
 	code, _, stderr := runVerify(t, "--strategy", flatStrategy, "--fixture", mainFixture, "--invalid-fixture", invalidFix)
 	if code != 2 || strings.Count(stderr, "does not match") != 2 {
 		t.Errorf("exit %d, stderr %q; want 2 and both fixtures named", code, stderr)
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	ms := []parity.Mismatch{
+		{Field: "expected_prediction", Numeric: true, Diff: 0.0123, Want: "0.5", Got: "0.5123"},
+		{Field: "expected_features[0]", Numeric: true, Diff: math.NaN(), Want: "0.1", Got: "NaN"},
+		{Field: "expected_error", Diff: math.NaN(), Want: "none", Got: "gap"},
+		{Field: "expected_direction", Diff: math.NaN(), Want: "1", Got: "-1"},
+	}
+	want := " expected_prediction diff ~1e-1; expected_features[0] diff NaN; expected_error want none got gap; expected_direction"
+	if got := describe(ms, false); got != want {
+		t.Errorf("describe =\n%q\nwant\n%q", got, want)
+	}
+	if got := describe(ms, true); !strings.Contains(got, "expected_direction want 1 got -1") || !strings.Contains(got, "want 0.5 got 0.5123") {
+		t.Errorf("describe with values = %q", got)
 	}
 }

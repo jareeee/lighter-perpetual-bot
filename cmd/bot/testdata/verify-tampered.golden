@@ -1,4 +1,4 @@
-FAIL parity.json normal-2026-10-30T04-6c-rising: expected_prediction diff 0.984
+FAIL parity.json normal-2026-10-30T04-6c-rising: expected_prediction diff ~1e0
 PASS parity.json normal-2026-10-30T04-6c-falling
 PASS parity.json normal-2026-10-30T04-6c-zigzag
 PASS parity.json normal-2026-10-30T04-6c-constant

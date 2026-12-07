@@ -123,8 +123,11 @@ func verify(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-// describe lists the failing fields with their absolute difference. Values
-// come from the secret strategy, so they appear only with --show-values.
+// describe lists the failing fields. Values come from the secret strategy,
+// so they appear only with --show-values; even the difference is shown as
+// an order of magnitude only, so a known expected value cannot be combined
+// with it to recover the actual one. Error codes are not secret and are
+// always shown.
 func describe(ms []parity.Mismatch, showValues bool) string {
 	var b strings.Builder
 	for i, m := range ms {
@@ -132,14 +135,26 @@ func describe(ms []parity.Mismatch, showValues bool) string {
 			b.WriteString(";")
 		}
 		b.WriteString(" " + m.Field)
-		if !math.IsNaN(m.Diff) {
-			fmt.Fprintf(&b, " diff %.3g", m.Diff)
+		if m.Numeric {
+			b.WriteString(" diff " + magnitude(m.Diff))
 		}
-		if showValues {
+		if showValues || m.Field == "expected_error" {
 			fmt.Fprintf(&b, " want %s got %s", m.Want, m.Got)
 		}
 	}
 	return b.String()
+}
+
+// magnitude formats a non-negative difference as a power of ten that
+// bounds it, such as ~1e-11, or as NaN or Inf.
+func magnitude(d float64) string {
+	switch {
+	case math.IsNaN(d):
+		return "NaN"
+	case math.IsInf(d, 0):
+		return "Inf"
+	}
+	return fmt.Sprintf("~1e%d", int(math.Ceil(math.Log10(d))))
 }
 
 // once returns a flag setter that rejects a second value, so a repeated
