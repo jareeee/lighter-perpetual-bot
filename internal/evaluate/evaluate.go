@@ -36,10 +36,13 @@ func Evaluate(s strategy.Strategy, boundary time.Time, candles []Candle) (Evalua
 			return Evaluation{}, errors.New("evaluate: strategy was not validated: unknown feature type")
 		}
 		v, err := fn(returns, f.Lag)
-		if err != nil {
+		if errors.Is(err, features.ErrLagOutOfRange) && f.Lag >= 1 {
 			// Unreachable for a valid strategy; the Python reference
 			// reports it the same way.
 			return Evaluation{}, fail(CodeInsufficientHistory, "feature %d needs more candles", j)
+		}
+		if err != nil {
+			return Evaluation{}, errors.New("evaluate: strategy was not validated: " + err.Error())
 		}
 		x[j] = v
 	}

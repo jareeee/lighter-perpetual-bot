@@ -222,7 +222,7 @@ Files:
   - Every candle is checked. Candles are never re-sorted or de-duplicated.
   - `Evaluation` holds the features, prediction and direction.
 - `internal/evaluate/errors.go`: error code constants.
-- `internal/parity/run.go`: `Run(s, fixture) Report`.
+- `internal/parity/run.go`: `Run(s, fixture) Report`, with per-case `Result`s (`Pass`, mismatching fields with their absolute difference) and `Passed`/`Total` for the summary.
   - Direction and error code must match exactly.
   - Features and prediction must match within absolute `1e-12`, and the feature count must match.
   - A case expected to succeed that errors, or the other way round, is a failure.

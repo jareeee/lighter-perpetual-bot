@@ -1,6 +1,7 @@
 package parity
 
 import (
+	"fmt"
 	"math"
 	"path/filepath"
 	"testing"
@@ -21,21 +22,36 @@ func loadPair(t *testing.T, example, fixture string) (strategy.Strategy, Fixture
 	return s, fx
 }
 
+// describe names the failing fields and their differences, never the
+// values: the same check on a real fixture must not print strategy output.
+func describe(r Result) string {
+	s := r.Name + ":"
+	for _, m := range r.Mismatches {
+		s += fmt.Sprintf(" %s (diff %g)", m.Field, m.Diff)
+	}
+	return s
+}
+
 func TestDummyParity(t *testing.T) {
 	for example, fixture := range map[string]string{
 		"strategy.example.json":      "parity-dummy-v1.json",
 		"strategy-flat.example.json": "parity-dummy-flat-v1.json",
 	} {
-		s, fx := loadPair(t, example, fixture)
-		results := Run(s, fx)
-		if len(results) != len(fx.Cases)+len(fx.ErrorCases) {
-			t.Fatalf("%s: %d results for %d cases", fixture, len(results), len(fx.Cases)+len(fx.ErrorCases))
-		}
-		for _, r := range results {
-			if !r.Pass() {
-				t.Errorf("%s: %s: %+v", fixture, r.Name, r.Mismatches)
+		t.Run(fixture, func(t *testing.T) {
+			s, fx := loadPair(t, example, fixture)
+			report := Run(s, fx)
+			if report.Total() != len(fx.Cases)+len(fx.ErrorCases) {
+				t.Fatalf("%d results for %d cases", report.Total(), len(fx.Cases)+len(fx.ErrorCases))
 			}
-		}
+			for _, r := range report.Results {
+				if !r.Pass() {
+					t.Error(describe(r))
+				}
+			}
+			if report.Passed() != report.Total() {
+				t.Errorf("passed %d/%d", report.Passed(), report.Total())
+			}
+		})
 	}
 }
 
@@ -46,7 +62,7 @@ func TestRunReportsMismatches(t *testing.T) {
 	c.ExpectedPrediction += 1e-11 // beyond the tolerance
 	c.ExpectedFeatures = append([]float64{math.NaN()}, c.ExpectedFeatures[1:]...)
 	e.ExpectedError = "gap"
-	results := Run(s, Fixture{Cases: []Case{c}, ErrorCases: []ErrorCase{e}})
+	results := Run(s, Fixture{Cases: []Case{c}, ErrorCases: []ErrorCase{e}}).Results
 
 	fields := map[string]bool{}
 	for _, m := range results[0].Mismatches {
@@ -66,7 +82,7 @@ func TestRunWithinTolerancePasses(t *testing.T) {
 	s, fx := loadPair(t, "strategy.example.json", "parity-dummy-v1.json")
 	c := fx.Cases[0]
 	c.ExpectedPrediction += 1e-13
-	if r := Run(s, Fixture{Cases: []Case{c}}); !r[0].Pass() {
-		t.Errorf("result = %+v, want a pass within %g", r[0], Tolerance)
+	if r := Run(s, Fixture{Cases: []Case{c}}).Results[0]; !r.Pass() {
+		t.Errorf("%s, want a pass within %g", describe(r), Tolerance)
 	}
 }

@@ -45,3 +45,13 @@ func TestEvaluateReportsInputErrors(t *testing.T) {
 		t.Errorf("Evaluate = %v, want %s", err, CodeInsufficientHistory)
 	}
 }
+
+func TestEvaluateUnvalidatedLagIsNotAnInputError(t *testing.T) {
+	s := example(t)
+	s.Features[0].Lag = 0 // the validator would reject this
+	_, err := Evaluate(s, boundary, window(boundary, 6))
+	var ie *InputError
+	if err == nil || errors.As(err, &ie) {
+		t.Errorf("Evaluate = %v, want a plain error, not an *InputError", err)
+	}
+}

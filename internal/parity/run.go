@@ -31,16 +31,36 @@ type Result struct {
 // Pass reports whether every field of the case matched.
 func (r Result) Pass() bool { return len(r.Mismatches) == 0 }
 
+// Report holds the result of every case of one fixture, normal cases
+// first, then error cases, each in fixture order.
+type Report struct {
+	Results []Result
+}
+
+// Passed counts the cases that passed.
+func (r Report) Passed() int {
+	n := 0
+	for _, res := range r.Results {
+		if res.Pass() {
+			n++
+		}
+	}
+	return n
+}
+
+// Total counts the cases.
+func (r Report) Total() int { return len(r.Results) }
+
 // Run evaluates every case of a fixture against s and compares the results:
 // direction and error codes exactly, features and prediction within
 // Tolerance. The caller checks the fixture's strategy_sha256 first.
-func Run(s strategy.Strategy, fx Fixture) []Result {
+func Run(s strategy.Strategy, fx Fixture) Report {
 	var out []Result
 	for _, c := range fx.Cases {
 		r := Result{Name: c.Name}
 		got, err := evaluate.Evaluate(s, c.Boundary, c.Candles)
 		if err != nil {
-			r.mismatch("error", "none", code(err))
+			r.mismatch("expected_error", "none", code(err))
 			out = append(out, r)
 			continue
 		}
@@ -65,7 +85,7 @@ func Run(s strategy.Strategy, fx Fixture) []Result {
 		}
 		out = append(out, r)
 	}
-	return out
+	return Report{Results: out}
 }
 
 func (r *Result) mismatch(field, want, got string) {
