@@ -4,11 +4,39 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
+
+// golden compares got with testdata/<name>.golden; -update rewrites it.
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name+".golden")
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := read(t, path); got != want {
+		t.Errorf("output differs from %s (run go test ./cmd/bot -update to accept):\n%s", path, got)
+	}
+}
+
+func tamperedFixture(t *testing.T) string {
+	t.Helper()
+	doc := read(t, mainFixture)
+	i := strings.Index(doc, `"expected_prediction": `) + len(`"expected_prediction": `)
+	j := i + strings.IndexAny(doc[i:], ",\n")
+	return writeTemp(t, "parity.json", doc[:i]+"0.987654321"+doc[j:])
+}
 
 var (
 	mainStrategy = filepath.Join("..", "..", "examples", "strategy.example.json")
@@ -92,17 +120,26 @@ func TestVerifyHashMismatch(t *testing.T) {
 }
 
 func TestVerifyTamperedValueFails(t *testing.T) {
-	doc := read(t, mainFixture)
-	i := strings.Index(doc, `"expected_prediction": `) + len(`"expected_prediction": `)
-	j := i + strings.IndexAny(doc[i:], ",\n")
-	tampered := doc[:i] + "0.987654321" + doc[j:]
-	code, stdout, stderr := runVerify(t, "--strategy", mainStrategy, "--fixture", writeTemp(t, "parity.json", tampered))
+	code, stdout, stderr := runVerify(t, "--strategy", mainStrategy, "--fixture", tamperedFixture(t))
 	if code != 1 || !strings.Contains(stdout, "41/42") {
 		t.Errorf("exit %d, stdout %q; want 1 and 41/42", code, stdout)
 	}
 	if strings.Contains(stdout+stderr, "987654321") {
 		t.Errorf("output quotes the tampered value: %q %q", stdout, stderr)
 	}
+	golden(t, "verify-tampered", stdout)
+}
+
+func TestVerifyShowValues(t *testing.T) {
+	code, stdout, _ := runVerify(t, "--strategy", mainStrategy, "--fixture", tamperedFixture(t), "--show-values")
+	if code != 1 || !strings.Contains(stdout, "want 0.987654321 got ") {
+		t.Errorf("exit %d, stdout %q; want the values of the failing case", code, stdout)
+	}
+}
+
+func TestVerifyGoldenPass(t *testing.T) {
+	_, stdout, _ := runVerify(t, "--strategy", mainStrategy, "--fixture", mainFixture, "--invalid-fixture", invalidFix)
+	golden(t, "verify-pass", stdout)
 }
 
 func TestVerifyInvalidStrategy(t *testing.T) {
