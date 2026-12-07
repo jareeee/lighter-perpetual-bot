@@ -21,7 +21,8 @@ func main() {
 }
 
 // run dispatches a subcommand and returns the process exit code:
-// 0 on success, 1 on a failed check, 2 on a usage error.
+// 0 on success, 1 on a failed check, 2 on a usage, I/O, fixture or hash
+// error.
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)

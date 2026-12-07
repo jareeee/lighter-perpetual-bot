@@ -1,8 +1,8 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -30,63 +30,73 @@ type fixtureRun struct {
 func verify(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	strategyPath := fs.String("strategy", os.Getenv("STRATEGY_PATH"), "strategy file (default $STRATEGY_PATH)")
-	fixturePath := fs.String("fixture", "", "parity fixture")
-	invalidPath := fs.String("invalid-fixture", "", "invalid strategy fixture")
-	if err := fs.Parse(args); err != nil {
+	var strategyPath, fixturePath, invalidPath string
+	fs.Func("strategy", "strategy `file` (default $STRATEGY_PATH)", once(&strategyPath))
+	fs.Func("fixture", "parity fixture `file`", once(&fixturePath))
+	fs.Func("invalid-fixture", "invalid strategy fixture `file`", once(&invalidPath))
+	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return 0
+	} else if err != nil {
 		return 2
+	}
+	if strategyPath == "" {
+		strategyPath = os.Getenv("STRATEGY_PATH")
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "bot verify: unexpected argument %q\n", fs.Arg(0))
 		return 2
 	}
-	if *strategyPath == "" {
+	if strategyPath == "" {
 		fmt.Fprintln(stderr, "bot verify: give --strategy or set STRATEGY_PATH")
 		return 2
 	}
-	if *fixturePath == "" && *invalidPath == "" {
+	if fixturePath == "" && invalidPath == "" {
 		fmt.Fprintln(stderr, "bot verify: give --fixture, --invalid-fixture or both")
 		return 2
 	}
 
-	data, err := os.ReadFile(*strategyPath)
-	if err != nil {
-		fmt.Fprintf(stderr, "bot verify: %v\n", err)
+	// An invalid strategy is reported only after the hash check: a fixture
+	// for another file says more than the file's own problem.
+	s, sum, loadErr := strategy.Load(strategyPath)
+	var inv *strategy.InvalidError
+	if loadErr != nil && !errors.As(loadErr, &inv) {
+		fmt.Fprintf(stderr, "bot verify: %v\n", loadErr)
 		return 2
 	}
-	sum := sha256.Sum256(data)
 	strategySHA := hex.EncodeToString(sum[:])
 
 	var runs []fixtureRun
-	if *fixturePath != "" {
-		fx, err := readFixture(*fixturePath, parity.ParseFixture)
+	if fixturePath != "" {
+		fx, err := readFixture(fixturePath, parity.ParseFixture)
 		if err != nil {
 			fmt.Fprintf(stderr, "bot verify: %v\n", err)
 			return 2
 		}
-		runs = append(runs, fixtureRun{filepath.Base(*fixturePath), fx.StrategySHA256,
+		runs = append(runs, fixtureRun{filepath.Base(fixturePath), fx.StrategySHA256,
 			func(s strategy.Strategy) parity.Report { return parity.Run(s, fx) }})
 	}
-	if *invalidPath != "" {
-		fx, err := readFixture(*invalidPath, parity.ParseInvalidFixture)
+	if invalidPath != "" {
+		fx, err := readFixture(invalidPath, parity.ParseInvalidFixture)
 		if err != nil {
 			fmt.Fprintf(stderr, "bot verify: %v\n", err)
 			return 2
 		}
-		runs = append(runs, fixtureRun{filepath.Base(*invalidPath), fx.StrategySHA256,
+		runs = append(runs, fixtureRun{filepath.Base(invalidPath), fx.StrategySHA256,
 			func(strategy.Strategy) parity.Report { return parity.RunInvalid(fx) }})
 	}
+	mismatch := false
 	for _, r := range runs {
 		if r.sha256 != strategySHA {
 			fmt.Fprintf(stderr, "bot verify: fixture strategy_sha256 does not match strategy file (%s: %s…, strategy: %s…)\n",
 				r.name, r.sha256[:hashPrefix], strategySHA[:hashPrefix])
-			return 2
+			mismatch = true
 		}
 	}
-
-	s, err := strategy.Parse(data)
-	if err != nil { // an *strategy.InvalidError: its reason names no values
-		fmt.Fprintf(stderr, "bot verify: strategy file: %v\n", err)
+	if mismatch {
+		return 2
+	}
+	if inv != nil { // its reason names no values
+		fmt.Fprintf(stderr, "bot verify: strategy file: %v\n", inv)
 		return 1
 	}
 
@@ -101,6 +111,22 @@ func verify(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout)
 	return code
+}
+
+// once returns a flag setter that rejects a second value, so a repeated
+// --fixture cannot silently drop the first file.
+func once(dst *string) func(string) error {
+	set := false
+	return func(v string) error {
+		if set {
+			return errors.New("given more than once")
+		}
+		if v == "" {
+			return errors.New("empty value")
+		}
+		set, *dst = true, v
+		return nil
+	}
 }
 
 func readFixture[T any](path string, parse func([]byte) (T, error)) (T, error) {

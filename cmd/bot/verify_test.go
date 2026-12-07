@@ -71,6 +71,7 @@ func TestVerifyUsageErrors(t *testing.T) {
 		"missing file":    {"--strategy", filepath.Join(t.TempDir(), "none.json"), "--fixture", mainFixture},
 		"bad fixture":     {"--strategy", mainStrategy, "--fixture", mainStrategy},
 		"missing fixture": {"--strategy", mainStrategy, "--fixture", filepath.Join(t.TempDir(), "none.json")},
+		"repeated flag":   {"--strategy", mainStrategy, "--fixture", mainFixture, "--fixture", mainFixture},
 	} {
 		if code, _, _ := runVerify(t, args...); code != 2 {
 			t.Errorf("%s: exit %d, want 2", name, code)
@@ -116,6 +117,22 @@ func TestVerifyInvalidStrategy(t *testing.T) {
 }
 
 func shaOf(t *testing.T, path string) string {
+	t.Helper()
 	sum := sha256.Sum256([]byte(read(t, path)))
 	return hex.EncodeToString(sum[:])
+}
+
+func TestVerifyHelp(t *testing.T) {
+	t.Setenv("STRATEGY_PATH", "/secret/place/strategy.json")
+	code, stdout, stderr := runVerify(t, "--help")
+	if code != 0 || strings.Contains(stdout+stderr, "/secret/place") {
+		t.Errorf("exit %d, output %q; want 0 and no $STRATEGY_PATH value", code, stdout+stderr)
+	}
+}
+
+func TestVerifyReportsEveryHashMismatch(t *testing.T) {
+	code, _, stderr := runVerify(t, "--strategy", flatStrategy, "--fixture", mainFixture, "--invalid-fixture", invalidFix)
+	if code != 2 || strings.Count(stderr, "does not match") != 2 {
+		t.Errorf("exit %d, stderr %q; want 2 and both fixtures named", code, stderr)
+	}
 }
