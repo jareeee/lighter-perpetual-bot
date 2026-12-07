@@ -115,3 +115,25 @@ func code(err error) string {
 func format(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 
 func index(field string, i int) string { return field + "[" + strconv.Itoa(i) + "]" }
+
+// RunInvalid parses every document of an invalid strategy fixture; a case
+// passes when strategy.Parse rejects it with the expected code. Want and
+// Got are error codes, never document text.
+func RunInvalid(fx InvalidFixture) Report {
+	var out []Result
+	for _, c := range fx.Cases {
+		r := Result{Name: c.Name}
+		got := "none"
+		var inv *strategy.InvalidError
+		if _, err := strategy.Parse([]byte(c.Document)); errors.As(err, &inv) {
+			got = inv.Code()
+		} else if err != nil {
+			got = "error"
+		}
+		if got != c.ExpectedError {
+			r.mismatch("expected_error", c.ExpectedError, got)
+		}
+		out = append(out, r)
+	}
+	return Report{Results: out}
+}
