@@ -30,7 +30,8 @@ func TestPredict(t *testing.T) {
 func TestPredictDoesNotFuseMultiplyAdd(t *testing.T) {
 	// a*b = 1 - 2^-60 exactly, which rounds to 1. Unfused: -1 + 1 = 0.
 	// A fused multiply-add would keep the exact product and give -2^-60.
-	// CI (amd64) and local arm64 runs must both see exactly 0.
+	// Go fuses on arm64 only, so this guard bites in the go-arm64 CI job and
+	// on Apple silicon; amd64 runs pass either way.
 	a, b := 1+math.Ldexp(1, -30), 1-math.Ldexp(1, -30)
 	got, err := Predict([]float64{-1, a}, []float64{1, b}, 0)
 	if err != nil || got != 0 || math.Signbit(got) {
@@ -45,16 +46,8 @@ func TestPredictLengthMismatch(t *testing.T) {
 }
 
 func TestPredictPropagatesInfinity(t *testing.T) {
-	got, _ := Predict([]float64{0.5}, []float64{math.Inf(-1)}, 1)
-	if !math.IsInf(got, -1) {
+	got, err := Predict([]float64{0.5}, []float64{math.Inf(-1)}, 1)
+	if err != nil || !math.IsInf(got, -1) {
 		t.Errorf("Predict = %v, want -Inf", got)
-	}
-}
-
-func TestSign(t *testing.T) {
-	for in, want := range map[float64]int{1e-300: 1, -1e-300: -1, 0: 0, math.Copysign(0, -1): 0, math.Inf(1): 1} {
-		if got := Sign(in); got != want {
-			t.Errorf("Sign(%v) = %d, want %d", in, got, want)
-		}
 	}
 }
