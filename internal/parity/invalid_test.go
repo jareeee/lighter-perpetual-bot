@@ -37,6 +37,9 @@ func TestParseInvalidFixtureRejects(t *testing.T) {
 		{"empty name", `"name": "nan-weight"`, `"name": ""`, "cases[0].name: must be a non-empty string"},
 		{"name repeated", oneCase, `[` + oneCase[1:len(oneCase)-1] + `, ` + oneCase[1:len(oneCase)-1] + `]`, "cases[1].name: repeats the name"},
 		{"no cases", oneCase, `[]`, "top level: must have at least one case"},
+		{"missing document", `"document": "{\"model\": NaN}", `, ``, `cases[0]: missing field "document"`},
+		{"duplicate key", `"name": "nan-weight",`, `"name": "nan-weight", "name": "other",`, `cases[0]: duplicate key "name"`},
+		{"unpaired surrogate escape", `{\"model\": NaN}`, `{\"name\": \"\udc80\"}`, "cases[0].document: must not contain U+FFFD"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -50,10 +53,16 @@ func TestParseInvalidFixtureRejects(t *testing.T) {
 }
 
 func TestParseInvalidFixtureErrorOmitsValues(t *testing.T) {
-	doc := strings.Replace(validInvalidFixture, `"document": "{\"model\": NaN}"`, `"document": 0.987654321`, 1)
-	_, err := ParseInvalidFixture([]byte(doc))
-	if err == nil || strings.Contains(err.Error(), "987654321") {
-		t.Errorf("error = %v, want a rejection that does not quote the document", err)
+	// Each input reaches a check that reads the value, so a reason that
+	// quoted it would show up here.
+	for _, tt := range []struct{ old, new string }{
+		{`"expected_error": "invalid_strategy"`, `"expected_error": "gap987654321"`},
+		{`{\"model\": NaN}`, `{\"name\": \"987654321\udc80\"}`},
+	} {
+		_, err := ParseInvalidFixture([]byte(strings.Replace(validInvalidFixture, tt.old, tt.new, 1)))
+		if err == nil || strings.Contains(err.Error(), "987654321") {
+			t.Errorf("error = %v, want a rejection that does not quote the value", err)
+		}
 	}
 }
 
