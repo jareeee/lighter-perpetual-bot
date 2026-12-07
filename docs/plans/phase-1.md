@@ -259,7 +259,7 @@ Files:
 
 1. Read the strategy bytes and compute their SHA-256. Every given fixture's `strategy_sha256` must equal it. Otherwise exit 2 with `fixture strategy_sha256 does not match strategy file`, printing only the first 12 hex characters of both hashes.
 2. Load the strategy. An invalid strategy exits 1 with its reason (no values).
-3. Run every case. Print `PASS`/`FAIL` per case name. For a failure, print the field and the absolute difference, and print values only with `--show-values`.
+3. Run every case. Print `PASS`/`FAIL` per case name. For a failure, print the field and the order of magnitude of the absolute difference (`~1e-11`), so a known expected value cannot reveal the actual one. Error codes are always printed; strategy values only with `--show-values`.
 4. Print a summary line: strategy hash prefix, then passed/total per fixture.
 5. Exit 0 if all pass, 1 if any fail, 2 on usage or I/O errors.
 

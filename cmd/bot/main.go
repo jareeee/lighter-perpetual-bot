@@ -11,8 +11,9 @@ const usage = `Usage: bot <command> [flags]
 
 Commands:
   verify  Check a strategy file against parity fixtures.
-          bot verify [--strategy FILE] [--fixture FILE] [--invalid-fixture FILE]
-          --strategy defaults to $STRATEGY_PATH.
+          bot verify [--strategy FILE] [--fixture FILE] [--invalid-fixture FILE] [--show-values]
+          --strategy defaults to $STRATEGY_PATH. --show-values prints the
+          (secret) values of failing cases.
   help    Show this help.
 `
 

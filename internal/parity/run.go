@@ -13,11 +13,13 @@ import (
 // (CONTRACT.md, "Comparing results"): math libraries differ by an ulp.
 const Tolerance = 1e-12
 
-// Mismatch is one field of a case that did not match. Diff is the absolute
-// difference for a numeric field and NaN otherwise. Want and Got hold the
-// values; they come from the strategy, so print them only when asked.
+// Mismatch is one field of a case that did not match. For a Numeric field
+// Diff is the absolute difference (NaN if either side is NaN). Want and Got
+// hold the values; they come from the strategy, so print them only when
+// asked.
 type Mismatch struct {
 	Field     string
+	Numeric   bool
 	Diff      float64
 	Want, Got string
 }
@@ -65,7 +67,7 @@ func Run(s strategy.Strategy, fx Fixture) Report {
 			continue
 		}
 		if len(got.Features) != len(c.ExpectedFeatures) {
-			r.mismatch("expected_features count", strconv.Itoa(len(c.ExpectedFeatures)), strconv.Itoa(len(got.Features)))
+			r.mismatch("expected_features.length", strconv.Itoa(len(c.ExpectedFeatures)), strconv.Itoa(len(got.Features)))
 		} else {
 			for j, want := range c.ExpectedFeatures {
 				r.number(index("expected_features", j), want, got.Features[j])
@@ -95,7 +97,7 @@ func (r *Result) mismatch(field, want, got string) {
 func (r *Result) number(field string, want, got float64) {
 	// Written as !(d <= tol) so a NaN difference is a mismatch.
 	if d := math.Abs(got - want); !(d <= Tolerance) {
-		r.Mismatches = append(r.Mismatches, Mismatch{Field: field, Diff: d, Want: format(want), Got: format(got)})
+		r.Mismatches = append(r.Mismatches, Mismatch{Field: field, Numeric: true, Diff: d, Want: format(want), Got: format(got)})
 	}
 }
 

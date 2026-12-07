@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/jareeee/lighter-perpetual-bot/internal/parity"
 	"github.com/jareeee/lighter-perpetual-bot/internal/strategy"
@@ -34,6 +36,7 @@ func verify(args []string, stdout, stderr io.Writer) int {
 	fs.Func("strategy", "strategy `file` (default $STRATEGY_PATH)", once(&strategyPath))
 	fs.Func("fixture", "parity fixture `file`", once(&fixturePath))
 	fs.Func("invalid-fixture", "invalid strategy fixture `file`", once(&invalidPath))
+	showValues := fs.Bool("show-values", false, "print expected and actual values of failing cases (they are secret)")
 	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil {
@@ -101,16 +104,57 @@ func verify(args []string, stdout, stderr io.Writer) int {
 	}
 
 	code := 0
-	fmt.Fprintf(stdout, "strategy %s…", strategySHA[:hashPrefix])
+	summary := "strategy " + strategySHA[:hashPrefix] + "…"
 	for _, r := range runs {
 		report := r.run(s)
-		fmt.Fprintf(stdout, "  %s %d/%d", r.name, report.Passed(), report.Total())
+		for _, res := range report.Results {
+			if res.Pass() {
+				fmt.Fprintf(stdout, "PASS %s %s\n", r.name, res.Name)
+			} else {
+				fmt.Fprintf(stdout, "FAIL %s %s:%s\n", r.name, res.Name, describe(res.Mismatches, *showValues))
+			}
+		}
+		summary += fmt.Sprintf("  %s %d/%d", r.name, report.Passed(), report.Total())
 		if report.Passed() != report.Total() {
 			code = 1
 		}
 	}
-	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, summary)
 	return code
+}
+
+// describe lists the failing fields. Values come from the secret strategy,
+// so they appear only with --show-values; even the difference is shown as
+// an order of magnitude only, so a known expected value cannot be combined
+// with it to recover the actual one. Error codes are not secret and are
+// always shown.
+func describe(ms []parity.Mismatch, showValues bool) string {
+	var b strings.Builder
+	for i, m := range ms {
+		if i > 0 {
+			b.WriteString(";")
+		}
+		b.WriteString(" " + m.Field)
+		if m.Numeric {
+			b.WriteString(" diff " + magnitude(m.Diff))
+		}
+		if showValues || m.Field == "expected_error" {
+			fmt.Fprintf(&b, " want %s got %s", m.Want, m.Got)
+		}
+	}
+	return b.String()
+}
+
+// magnitude formats a non-negative difference as a power of ten that
+// bounds it, such as ~1e-11, or as NaN or Inf.
+func magnitude(d float64) string {
+	switch {
+	case math.IsNaN(d):
+		return "NaN"
+	case math.IsInf(d, 0):
+		return "Inf"
+	}
+	return fmt.Sprintf("~1e%d", int(math.Ceil(math.Log10(d))))
 }
 
 // once returns a flag setter that rejects a second value, so a repeated
