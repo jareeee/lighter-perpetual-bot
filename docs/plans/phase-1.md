@@ -20,8 +20,9 @@ Ground rules for every step:
 | 3a′ | `refactor/strictjson` | Move the strict JSON reader to `internal/strictjson`, so fixtures reuse it | 2c |
 | 3a | `feat/parity-fixture-format` | Strict loading of the parity fixture format | 3a′ |
 | 3a″ | `feat/invalid-fixture-format` | Strict loading of the invalid strategy fixture format | 3a |
-| 3b | `feat/dummy-fixture-generator` | `scripts/gen_dummy_fixtures.py` and `Makefile` | 3a″ |
-| 3c | `test/dummy-fixtures` | Generated dummy fixtures, and the invalid-fixture test | 3b |
+| 3b | `feat/dummy-fixture-generator` | `scripts/gen_dummy_fixtures.py` (parity fixtures) and `Makefile` | 3a″ |
+| 3b′ | `feat/dummy-invalid-cases` | Invalid strategy cases in the generator | 3b |
+| 3c | `test/dummy-fixtures` | Generated dummy fixtures, and the invalid-fixture test | 3b′ |
 | 4a | `feat/close-log-return` | `close_log_return` returns and lag selection, and the feature registry | 1 |
 | 4b | `feat/linear-model` | `Predict` and `Sign` | 1 |
 | 5a | `feat/evaluate-checks` | The seven input checks in contract order | 2b |
@@ -158,10 +159,10 @@ Generator behaviour (`scripts/gen_dummy_fixtures.py`):
 1. **Refuse to run if:**
    - any `examples/*.example.json` is untracked or modified (`git diff --quiet`, `git ls-files --error-unmatch`), or
    - `--out` is outside this repo.
-2. **Validate the examples.** Import `strategy_export.contract` and `strategy_export.fixture` from `--private-repo` (added to `sys.path`). `-B` stops Python writing `.pyc` files, so nothing in the private repo is written. Validate each example with the reference's `contract.parse_strategy`.
+2. **Validate the examples.** Import `strategy_export.contract` from `--private-repo` (added to `sys.path`). `-B` stops Python writing `.pyc` files, so nothing in the private repo is written. Validate each example with the reference's `contract.parse_strategy`.
 3. **Normal cases.** Build them from deterministic synthetic candle series, not cached market data. Cover several window sizes, both decision hours, and both directions. Each case is evaluated by `contract.evaluate`. The flat example adds a constant-close case with direction `0`.
 4. **Error cases.** The generator builds its own error inputs from the dummy strategy's shape, at least one per error code, plus precedence cases. The expected code of each comes from `contract.evaluate`.
-5. **Invalid strategy cases.** These come from `fixture.invalid_strategy_cases(strategy)`, and all output is rendered with `fixture.render`.
+5. **Invalid strategy cases.** The generator builds them from the dummy strategy's shape, like the error inputs. Each must be rejected by `contract.parse_strategy`. All output is rendered with `json.dumps(..., indent=2, allow_nan=False)`.
 6. **Assert coverage before writing:**
    - all seven error codes present,
    - directions `+1` and `-1` present (`0` in the flat fixture),
