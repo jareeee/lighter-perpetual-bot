@@ -47,7 +47,7 @@ func TestParseFixtureValid(t *testing.T) {
 		Cases: []Case{{
 			Name:               "normal-a",
 			Boundary:           at("2026-10-30T04:00:00Z"),
-			Candles:            []Candle{{at("2026-10-29T04:00:00Z"), 2000}, {at("2026-10-29T16:00:00Z"), 2010.5}},
+			Candles:            []Candle{{OpenTime: at("2026-10-29T04:00:00Z"), Close: 2000}, {OpenTime: at("2026-10-29T16:00:00Z"), Close: 2010.5}},
 			ExpectedFeatures:   []float64{0.25, -0.001},
 			ExpectedPrediction: -0.5,
 			ExpectedDirection:  -1,
