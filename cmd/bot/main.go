@@ -10,6 +10,9 @@ import (
 const usage = `Usage: bot <command> [flags]
 
 Commands:
+  verify  Check a strategy file against parity fixtures.
+          bot verify [--strategy FILE] [--fixture FILE] [--invalid-fixture FILE]
+          --strategy defaults to $STRATEGY_PATH.
   help    Show this help.
 `
 
@@ -18,13 +21,15 @@ func main() {
 }
 
 // run dispatches a subcommand and returns the process exit code:
-// 0 on success, 2 on a usage error.
+// 0 on success, 1 on a failed check, 2 on a usage error.
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
 	switch args[0] {
+	case "verify":
+		return verify(args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0

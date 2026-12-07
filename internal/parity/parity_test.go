@@ -86,3 +86,18 @@ func TestRunWithinTolerancePasses(t *testing.T) {
 		t.Errorf("%s, want a pass within %g", describe(r), Tolerance)
 	}
 }
+
+func TestRunInvalid(t *testing.T) {
+	fx, err := ParseInvalidFixture(readFile(t, filepath.Join("testdata", "invalid-dummy-v1.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := RunInvalid(fx); r.Passed() != r.Total() || r.Total() != len(fx.Cases) {
+		t.Errorf("passed %d/%d of %d cases", r.Passed(), r.Total(), len(fx.Cases))
+	}
+	valid := InvalidFixture{Cases: []InvalidCase{{Name: "valid", Document: string(readFile(t, filepath.Join("..", "..", "examples", "strategy.example.json"))), ExpectedError: strategy.CodeInvalidStrategy}}}
+	r := RunInvalid(valid).Results[0]
+	if r.Pass() || r.Mismatches[0].Got != "none" {
+		t.Errorf("%s, want a mismatch: the document is valid", describe(r))
+	}
+}
