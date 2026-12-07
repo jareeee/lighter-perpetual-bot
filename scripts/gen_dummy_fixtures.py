@@ -2,7 +2,7 @@
 
 Run it with the private repo's Python, through make:
 
-    make fixtures-dummy PRIVATE_REPO=/path/to/quant-trading-2
+    make fixtures-dummy PRIVATE_REPO=/path/to/private-repo
 
 Expected values come from the Python reference (strategy_export.contract in
 the private repo), which is imported read-only: -B stops Python writing .pyc
@@ -35,9 +35,18 @@ class GenerationError(Exception):
     pass
 
 
-def check_examples_committed(paths: list[str]) -> None:
-    """Fixtures must name committed bytes, or the strategy guard rejects them."""
-    for path in paths:
+def committed_example(path: str) -> bytes:
+    """Return the committed bytes of an example. Fixtures must name these
+    exact bytes (not a checkout with converted line endings), or the strategy
+    guard in CI rejects them."""
+    return subprocess.run(
+        ["git", "show", f"HEAD:{path}"], cwd=REPO, capture_output=True, check=True,
+    ).stdout
+
+
+def check_examples_committed() -> None:
+    """Refuse to run while any example is untracked or modified."""
+    for path in sorted(p.relative_to(REPO).as_posix() for p in (REPO / "examples").glob("*.example.json")):
         tracked = subprocess.run(
             ["git", "ls-files", "--error-unmatch", path],
             cwd=REPO, capture_output=True,
@@ -97,7 +106,7 @@ def error_inputs(strategy: dict) -> list[tuple[str, datetime, list, str]]:
 
     swapped = list(good)
     swapped[2], swapped[3] = swapped[3], swapped[2]
-    duplicated = good[:3] + [good[2]] + good[4:]
+    duplicated = good[:3] + [good[2]] + good[3:]  # only fault: a 0h step
     overflow = [2000.0] * (n + 2)
     overflow[-2:] = [1e-300, 1e300]  # the newest ratio overflows to +inf
     underflow = [2000.0] * (n + 2)
@@ -106,6 +115,7 @@ def error_inputs(strategy: dict) -> list[tuple[str, datetime, list, str]]:
     return [
         ("boundary-not-decision-hour", boundary + timedelta(hours=1), good, "misaligned_boundary"),
         ("boundary-not-on-the-hour", boundary + timedelta(minutes=30), good, "misaligned_boundary"),
+        ("boundary-before-short-history", boundary + timedelta(hours=1), good[-(n - 1):], "misaligned_boundary"),
         ("history-one-short", boundary, good[-(n - 1):], "insufficient_history"),
         ("history-empty", boundary, [], "insufficient_history"),
         ("history-short-with-gap", boundary, good[-n:-2] + good[-1:], "insufficient_history"),
@@ -113,10 +123,14 @@ def error_inputs(strategy: dict) -> list[tuple[str, datetime, list, str]]:
         ("gap-missing-candle", boundary, good[:3] + good[4:], "gap"),
         ("gap-duplicate-candle", boundary, duplicated, "gap"),
         ("unsorted-before-gap", boundary, swapped[:5] + swapped[6:], "unsorted"),
+        ("gap-before-misaligned-end", boundary + H12 * 2, good[:3] + good[4:], "gap"),
         ("end-one-candle-early", boundary + H12 * 2, good, "misaligned_end"),
         ("end-before-invalid-close", boundary + H12 * 2, with_close(1, 0.0), "misaligned_end"),
         ("invalid-close-zero", boundary, with_close(1, 0.0), "invalid_close"),
         ("invalid-close-negative", boundary, with_close(0, -2000.0), "invalid_close"),
+        # The newest close feeds lag 1, so ln(0) would also make the
+        # prediction non-finite: the close check must come first.
+        ("invalid-close-before-prediction", boundary, with_close(-1, 0.0), "invalid_close"),
         ("prediction-overflow", boundary, window(boundary, overflow), "non_finite_prediction"),
         ("prediction-underflow", boundary, window(boundary, underflow), "non_finite_prediction"),
     ]
@@ -193,22 +207,27 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     out = args.out.resolve()
-    if not out.is_relative_to(REPO):
-        raise GenerationError("--out must be inside this repo")
-    check_examples_committed([example for example, _ in TARGETS])
+    if not out.is_relative_to(REPO / "internal"):
+        raise GenerationError("--out must be inside this repo's internal/ directory")
+    check_examples_committed()
 
     global contract
     sys.path.insert(0, str(args.private_repo.resolve()))
     from strategy_export import contract  # noqa: E402 (needs the path above)
 
-    out.mkdir(parents=True, exist_ok=True)
+    # Build and check every fixture before writing any, so a failure never
+    # leaves a mix of new and old files.
+    rendered = {}
     for example, filename in TARGETS:
-        data = (REPO / example).read_bytes()
+        data = committed_example(example)
         strategy = contract.parse_strategy(data)
         fixture = build(strategy, hashlib.sha256(data).hexdigest())
         flat = strategy["model"]["bias"] == 0
         check_coverage(strategy, fixture, {0} if flat else {1, -1})
-        (out / filename).write_text(render(fixture), encoding="utf-8")
+        rendered[filename] = render(fixture)
+    out.mkdir(parents=True, exist_ok=True)
+    for filename, text in rendered.items():
+        (out / filename).write_text(text, encoding="utf-8")
         print(f"wrote {out.relative_to(REPO) / filename}")
     return 0
 
