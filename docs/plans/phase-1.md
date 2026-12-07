@@ -188,7 +188,7 @@ Files:
 - `internal/features/close_log_return.go`:
   - `Returns(closes []float64) []float64`, with `returns[i] = math.Log(closes[i+1] / closes[i])`: the division first, then the log.
   - The `close_log_return` feature, `x = returns[len-lag]`.
-- `internal/features/registry.go`: `Lookup(type)` maps feature `type` to its implementation (`func(closes, lag) float64`), so later feature types add an entry instead of a switch.
+- `internal/features/registry.go`: `Lookup(type)` maps feature `type` to its implementation (`func(returns, lag) (float64, error)`), and the strategy validator accepts exactly the registered types, so later feature types add an entry instead of a switch.
 - `internal/model/linear.go`:
   - `Predict(weights, x, bias)`: `acc := 0.0; for j { acc += float64(w[j]*x[j]) }; return acc + bias`.
   - The explicit `float64(...)` conversion stops the compiler fusing the multiply-add (FMA), so arm64 and amd64 give identical results.

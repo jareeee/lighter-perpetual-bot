@@ -1,6 +1,7 @@
 package features
 
 import (
+	"errors"
 	"math"
 	"testing"
 )
@@ -29,6 +30,9 @@ func TestReturnsShortInput(t *testing.T) {
 func TestReturnsPropagateInfinities(t *testing.T) {
 	// 1e300 / 1e-300 overflows to +Inf; 5e-324 / 1e300 underflows to 0.
 	got := Returns([]float64{1e-300, 1e300, 5e-324})
+	if len(got) != 2 {
+		t.Fatalf("Returns = %v, want 2 returns", got)
+	}
 	if !math.IsInf(got[0], 1) || !math.IsInf(got[1], -1) {
 		t.Errorf("Returns = %v, want [+Inf -Inf]", got)
 	}
@@ -39,12 +43,20 @@ func TestCloseLogReturnLags(t *testing.T) {
 	if !ok {
 		t.Fatal("close_log_return is not registered")
 	}
-	closes := []float64{1000, 2000, 3000}
-	if got, want := f(closes, 1), math.Log(3000.0/2000.0); got != want {
-		t.Errorf("lag 1 = %v, want the newest return %v", got, want)
+	// 5 closes give 4 returns; lag 1 is the newest, lag 4 the oldest.
+	r := Returns([]float64{1000, 2000, 3000, 1500, 4500})
+	for lag, want := range map[int]float64{1: math.Log(4500.0 / 1500.0), 3: math.Log(3000.0 / 2000.0), 4: math.Log(2000.0 / 1000.0)} {
+		if got, err := f(r, lag); err != nil || got != want {
+			t.Errorf("lag %d = %v, %v; want %v", lag, got, err, want)
+		}
 	}
-	if got, want := f(closes, 2), math.Log(2000.0/1000.0); got != want {
-		t.Errorf("lag 2 = %v, want the oldest return %v", got, want)
+	for _, lag := range []int{0, -1, 5} {
+		if _, err := f(r, lag); !errors.Is(err, ErrLagOutOfRange) {
+			t.Errorf("lag %d: error = %v, want ErrLagOutOfRange", lag, err)
+		}
+	}
+	if _, err := f(nil, 1); !errors.Is(err, ErrLagOutOfRange) {
+		t.Errorf("no returns: error = %v, want ErrLagOutOfRange", err)
 	}
 }
 

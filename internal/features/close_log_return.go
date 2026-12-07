@@ -2,7 +2,15 @@
 // (CONTRACT.md, "Evaluating a boundary", steps 1 and 2).
 package features
 
-import "math"
+import (
+	"errors"
+	"math"
+)
+
+// ErrLagOutOfRange means a lag reaches past the returns. A valid strategy
+// with min_history_candles checked first never hits it; the evaluator
+// reports it as insufficient_history, like the Python reference.
+var ErrLagOutOfRange = errors.New("lag is out of range of the returns")
 
 // Returns gives returns[i] = ln(closes[i+1] / closes[i]) for i in 0..n-2.
 // The division comes first, then the log, as the contract says. math.Log
@@ -19,9 +27,10 @@ func Returns(closes []float64) []float64 {
 }
 
 // closeLogReturn is the close_log_return feature: returns[len(returns)-lag],
-// so lag 1 is the newest return. The caller guarantees
-// 1 <= lag <= len(closes)-1 (min_history_candles covers it).
-func closeLogReturn(closes []float64, lag int) float64 {
-	r := Returns(closes)
-	return r[len(r)-lag]
+// so lag 1 is the newest return.
+func closeLogReturn(returns []float64, lag int) (float64, error) {
+	if lag < 1 || lag > len(returns) {
+		return 0, ErrLagOutOfRange
+	}
+	return returns[len(returns)-lag], nil
 }
