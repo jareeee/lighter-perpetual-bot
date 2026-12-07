@@ -13,6 +13,7 @@ shape, so nothing here depends on the real strategy or on market data.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import subprocess
@@ -29,6 +30,8 @@ TARGETS = (
     ("examples/strategy.example.json", "parity-dummy-v1.json"),
     ("examples/strategy-flat.example.json", "parity-dummy-flat-v1.json"),
 )
+INVALID_TARGET = ("examples/strategy.example.json", "invalid-dummy-v1.json")
+RAW = "@@raw@@"  # placeholder replaced by a literal json.dumps cannot write
 
 
 class GenerationError(Exception):
@@ -196,6 +199,110 @@ def check_coverage(strategy: dict, fixture: dict, directions: set[int]) -> None:
             raise GenerationError(f"{c['name']}: |prediction| below {MIN_ABS_PREDICTION}")
 
 
+def invalid_inputs(strategy: dict) -> list[tuple[str, str]]:
+    """(name, document) pairs. Each breaks one rule of CONTRACT.md
+    "Validation rules", with values taken from the dummy strategy's shape."""
+    start = strategy["candle_start_hour_utc"]
+    lags = [f["lag"] for f in strategy["features"]]
+    year = strategy["metadata"]["trained_at"][:4]
+    sha = strategy["metadata"]["source_model_sha256"]
+    text = json.dumps(strategy)
+
+    def changed(*path, value=None, raw=None, delete=False) -> str:
+        doc = copy.deepcopy(strategy)
+        target = doc
+        for key in path[:-1]:
+            target = target[key]
+        if delete:
+            del target[path[-1]]
+        else:
+            target[path[-1]] = RAW if raw else value
+        out = json.dumps(doc)
+        return out.replace(f'"{RAW}"', raw, 1) if raw else out
+
+    def empty_features() -> str:
+        doc = copy.deepcopy(strategy)
+        doc["features"], doc["model"]["weights"] = [], []
+        return json.dumps(doc)
+
+    def repeated_lag() -> str:
+        doc = copy.deepcopy(strategy)
+        doc["features"][1]["lag"] = doc["features"][0]["lag"]
+        return json.dumps(doc)
+
+    return [
+        ("not-json", text[:-1]),
+        ("empty-document", ""),
+        ("not-an-object", "[]"),
+        ("trailing-data", text + " {}"),
+        ("duplicate-key", "{" + f'"name": {json.dumps(strategy["name"])}, ' + text[1:]),
+        ("unknown-top-level-field", changed("extra", value=1)),
+        ("unknown-feature-field", changed("features", 0, "extra", value=1)),
+        ("unknown-model-field", changed("model", "extra", value=1)),
+        ("unknown-signal-field", changed("signal", "extra", value=1)),
+        ("unknown-metadata-field", changed("metadata", "extra", value=1)),
+        ("missing-top-level-field", changed("signal", delete=True)),
+        ("missing-feature-lag", changed("features", 0, "lag", delete=True)),
+        ("missing-model-bias", changed("model", "bias", delete=True)),
+        ("missing-metadata-trained-at", changed("metadata", "trained_at", delete=True)),
+        ("schema-version-2", changed("schema_version", value=2)),
+        ("schema-version-float", changed("schema_version", value=1.0)),
+        ("schema-version-exponent", changed("schema_version", raw="1e0")),
+        ("name-empty", changed("name", value="")),
+        ("symbol-empty", changed("symbol", value="")),
+        ("symbol-not-string", changed("symbol", value=1)),
+        ("interval-not-12h", changed("interval", value="1h")),
+        ("start-hour-24", changed("candle_start_hour_utc", value=24)),
+        ("start-hour-negative", changed("candle_start_hour_utc", value=-1)),
+        ("start-hour-string", changed("candle_start_hour_utc", value=str(start))),
+        ("decision-hours-descending", changed("decision_hours_utc", value=sorted(strategy["decision_hours_utc"], reverse=True))),
+        ("decision-hours-wrong-pair", changed("decision_hours_utc", value=sorted([(start + 1) % 24, (start + 13) % 24]))),
+        ("decision-hours-one-entry", changed("decision_hours_utc", value=[start])),
+        ("decision-hours-float", changed("decision_hours_utc", 0, value=float(strategy["decision_hours_utc"][0]))),
+        ("min-history-equals-max-lag", changed("min_history_candles", value=max(lags))),
+        ("min-history-bool", changed("min_history_candles", value=True)),
+        ("features-empty", empty_features()),
+        ("feature-type-unknown", changed("features", 0, "type", value="close_return")),
+        ("feature-lag-zero", changed("features", 0, "lag", value=0)),
+        ("feature-lag-negative", changed("features", 0, "lag", value=-1)),
+        ("feature-lag-float", changed("features", 0, "lag", value=float(lags[0]))),
+        ("feature-lag-repeated", repeated_lag()),
+        ("model-type-unknown", changed("model", "type", value="logistic")),
+        ("weights-one-short", changed("model", "weights", value=strategy["model"]["weights"][:-1])),
+        ("weight-string", changed("model", "weights", 0, value=str(strategy["model"]["weights"][0]))),
+        ("weight-bool", changed("model", "weights", 0, value=True)),
+        ("weight-null", changed("model", "weights", 0, value=None)),
+        ("weight-nan-literal", changed("model", "weights", 0, raw="NaN")),
+        ("weight-overflow", changed("model", "weights", 0, raw="1e400")),
+        ("bias-infinity-literal", changed("model", "bias", raw="Infinity")),
+        ("bias-string", changed("model", "bias", value=str(strategy["model"]["bias"]))),
+        ("signal-type-unknown", changed("signal", "type", value="threshold")),
+        ("trained-at-date-only", changed("metadata", "trained_at", value=f"{year}-01-01")),
+        ("trained-at-impossible-date", changed("metadata", "trained_at", value=f"{year}-02-30T00:00:00Z")),
+        ("trained-at-fractional-seconds", changed("metadata", "trained_at", value=f"{year}-01-01T00:00:00.5Z")),
+        ("trained-at-offset", changed("metadata", "trained_at", value=f"{year}-01-01T00:00:00+00:00")),
+        ("trained-at-year-zero", changed("metadata", "trained_at", value="0000-01-01T00:00:00Z")),
+        ("source-model-file-empty", changed("metadata", "source_model_file", value="")),
+        ("sha256-uppercase", changed("metadata", "source_model_sha256", value=sha[:-1] + "A")),
+        ("sha256-short", changed("metadata", "source_model_sha256", value=sha[:63])),
+    ]
+
+
+def build_invalid(strategy: dict, sha: str) -> dict:
+    cases = []
+    for name, document in invalid_inputs(strategy):
+        try:
+            contract.parse_strategy(document)
+        except contract.InvalidStrategyError:
+            pass
+        else:
+            raise GenerationError(f"{name}: reference accepted the document")
+        cases.append({"name": name, "document": document, "expected_error": contract.INVALID_STRATEGY})
+    if len({c["name"] for c in cases}) != len(cases):
+        raise GenerationError("invalid case names repeat")
+    return {"schema_version": contract.SCHEMA_VERSION, "strategy_sha256": sha, "cases": cases}
+
+
 def render(document: dict) -> str:
     return json.dumps(document, indent=2, allow_nan=False) + "\n"
 
@@ -225,6 +332,10 @@ def main(argv: list[str] | None = None) -> int:
         flat = strategy["model"]["bias"] == 0
         check_coverage(strategy, fixture, {0} if flat else {1, -1})
         rendered[filename] = render(fixture)
+    example, filename = INVALID_TARGET
+    data = committed_example(example)
+    invalid = build_invalid(contract.parse_strategy(data), hashlib.sha256(data).hexdigest())
+    rendered[filename] = render(invalid)
     out.mkdir(parents=True, exist_ok=True)
     for filename, text in rendered.items():
         (out / filename).write_text(text, encoding="utf-8")
