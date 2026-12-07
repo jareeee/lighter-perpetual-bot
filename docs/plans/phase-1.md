@@ -18,8 +18,9 @@ Ground rules for every step:
 | 2b | `feat/strategy-rules` | Value rules from `CONTRACT.md` "Validation rules", and `Load` with SHA-256 | 2a |
 | 2c | `feat/example-strategies` | The two dummy strategies in `examples/` | 2b |
 | 3a′ | `refactor/strictjson` | Move the strict JSON reader to `internal/strictjson`, so fixtures reuse it | 2c |
-| 3a | `feat/parity-fixture-format` | Strict loading of both fixture formats | 3a′ |
-| 3b | `feat/dummy-fixture-generator` | `scripts/gen_dummy_fixtures.py` and `Makefile` | 3a |
+| 3a | `feat/parity-fixture-format` | Strict loading of the parity fixture format | 3a′ |
+| 3a″ | `feat/invalid-fixture-format` | Strict loading of the invalid strategy fixture format | 3a |
+| 3b | `feat/dummy-fixture-generator` | `scripts/gen_dummy_fixtures.py` and `Makefile` | 3a″ |
 | 3c | `test/dummy-fixtures` | Generated dummy fixtures, and the invalid-fixture test | 3b |
 | 4a | `feat/close-log-return` | `close_log_return` returns and lag selection, and the feature registry | 1 |
 | 4b | `feat/linear-model` | `Predict` and `Sign` | 1 |
