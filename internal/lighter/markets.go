@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 // Market is one perpetual market from orderBookDetails.
 type Market struct {
 	Symbol   string `json:"symbol"`
-	MarketID int    `json:"market_id"`
+	MarketID *int   `json:"market_id"` // nil if the API left it out
 	Type     string `json:"market_type"`
 	Status   string `json:"status"`
 }
@@ -29,6 +30,7 @@ func (c *Client) Markets(ctx context.Context) ([]Market, error) {
 // The id is looked up, never hardcoded, so a relisting cannot point the bot
 // at the wrong market.
 func (c *Client) PerpMarketID(ctx context.Context, symbol string) (int, error) {
+	symbol = strings.ToUpper(strings.TrimSpace(symbol))
 	markets, err := c.Markets(ctx)
 	if err != nil {
 		return 0, err
@@ -46,6 +48,9 @@ func (c *Client) PerpMarketID(ctx context.Context, symbol string) (int, error) {
 		return 0, fmt.Errorf("lighter: %d perp markets for %q", len(found), symbol)
 	case found[0].Status != "active":
 		return 0, fmt.Errorf("lighter: perp market %q is %s, not active", symbol, found[0].Status)
+	case found[0].MarketID == nil:
+		// A missing id would decode as 0, which is a real market.
+		return 0, fmt.Errorf("lighter: perp market %q has no market_id", symbol)
 	}
-	return found[0].MarketID, nil
+	return *found[0].MarketID, nil
 }

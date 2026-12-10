@@ -53,6 +53,7 @@ func TestPerpMarketIDRejects(t *testing.T) {
 		{"missing", marketsBody, "SOL", "no perp market"},
 		{"inactive", marketsBody, "OLD", "not active"},
 		{"duplicate", dup, "ETH", "2 perp markets"},
+		{"no market_id", strings.Replace(marketsBody, `"market_id": 7, `, ``, 1), "ETH", "no market_id"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,9 +90,48 @@ func TestAPIErrors(t *testing.T) {
 }
 
 func TestMalformedBody(t *testing.T) {
-	_, err := serve(t, reply(200, `{"code": 200, "order_book_details": "nope"}`)).Markets(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "decode") {
-		t.Errorf("error = %v, want a decode error", err)
+	for body, want := range map[string]string{
+		`{"code": 200, "order_book_details": "nope"}`: "decode",
+		`<html>maintenance</html>`:                    "not a JSON object with a code",
+		`{"order_book_details": []}`:                  "not a JSON object with a code",
+	} {
+		_, err := serve(t, reply(200, body)).Markets(context.Background())
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("body %s: error = %v, want %q", body, err, want)
+		}
+	}
+}
+
+func TestSymbolIsNormalised(t *testing.T) {
+	if id, err := serve(t, reply(200, marketsBody)).PerpMarketID(context.Background(), " eth "); err != nil || id != 7 {
+		t.Errorf("PerpMarketID = %d, %v; want 7", id, err)
+	}
+}
+
+func TestRateLimitedPausesClient(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	before := time.Now()
+	_, _ = c.Markets(context.Background())
+	if wait := c.next.Sub(before); wait < 29*time.Second {
+		t.Errorf("next request allowed after %v, want about 30s", wait)
+	}
+	if got := retryAfter("bogus"); got != rateLimitPause {
+		t.Errorf("retryAfter(bogus) = %v, want %v", got, rateLimitPause)
+	}
+}
+
+func TestCancelledWaitReturnsSlot(t *testing.T) {
+	c := New("http://127.0.0.1:1", nil, time.Hour)
+	c.next = time.Now().Add(time.Minute)
+	reservedFrom := c.next
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	defer cancel()
+	_ = c.wait(ctx)
+	if !c.next.Equal(reservedFrom) {
+		t.Errorf("next = %v after a cancelled wait, want it back at %v", c.next, reservedFrom)
 	}
 }
 
