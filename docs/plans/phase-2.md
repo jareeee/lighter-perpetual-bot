@@ -27,17 +27,17 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 - **Mark and index price:** `mark_price` and `index_price` (strings) in `orderBookDetails`.
 - **Rate limit:** about 60 weighted requests per rolling minute for standard accounts. The official table did not render, so this figure is unconfirmed, and the client stays well below it. One boundary needs a handful of requests.
 
-## Decisions (proposed; see the questions at the end)
+## Decisions (agreed with the user on 2026-12-10)
 
 - **12H candles are built from 4h candles.**
   - Each 12H candle is three consecutive 4h candles starting at the strategy's `candle_start_hour_utc` or 12 hours later: open of the first, max high, min low, close of the last, summed volumes.
   - A window with a missing 4h candle produces no 12H candle. The evaluator then reports `gap`, and nothing is filled in.
 - **The close is the trade close** (`c`), as in the Bitget data the model was trained on. The mark price is recorded but not used for features.
-- **Settle rule, provisional:**
+- **Settle rule:**
   - Fetch at `boundary + D`.
-  - Re-fetch every `P` until two reads in a row agree on the close and last trade id of the 4h candle that ends at the boundary.
-  - If they do not agree within `T`, there is no decision for this boundary (fail closed).
-  - `D`, `P` and `T` are bot config. Their defaults are set from the measurement in 2f.
+  - Re-fetch every 5 seconds until two reads in a row agree on the close and last trade id of the 4h candle that ends at the boundary.
+  - Keep waiting as long as it takes. The only exception is a safety ceiling `T` (default 15 minutes), because a decision made that late is no longer the strategy's decision. Past `T` the boundary is skipped and logged.
+  - `D`, the 5-second retry and `T` are bot config. The default for `D` comes from the measurement in 2f.
 - **Snapshots:** every raw response is appended as one JSON line `{fetched_at, path, query, status, body}` under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
 - **Decoding:** plain `encoding/json`. Unknown fields are allowed, because the API adds fields over time. Required fields are checked: a positive timestamp, and finite prices that are greater than 0. Market data is public, so error messages may quote values.
 
@@ -67,9 +67,9 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 - The settle measurement is recorded here, and the rule's defaults come from it.
 - `bot fetch` on live data gives a 12H history that passes every input check for the real strategy.
 
-## Questions for the user
+## Answers from the user (2026-12-10)
 
-1. Build 12H candles from **4h** (proposed: 3 sub-candles per window, fewest requests) or from **1h** (12 per window, finer, more requests)?
-2. Use the **trade close** for features (proposed: matches the Bitget training data) or the **mark price**?
-3. If the close is not settled within `T`: **skip the boundary** (proposed, fail closed) or decide on the last read?
-4. Who runs the settle probe at the boundaries, 04:00 and 16:00 UTC (11:00 and 23:00 WIB)? The machine has to be awake for it.
+1. **12H source:** build from 4h candles.
+2. **Price:** use the trade close.
+3. **Unsettled close:** wait, retrying every 5 seconds. The 15-minute ceiling `T` above is a safety bound.
+4. **Settle probe:** the agent runs it in the background on the user's Mac, which must stay awake at 04:00 and 16:00 UTC.
