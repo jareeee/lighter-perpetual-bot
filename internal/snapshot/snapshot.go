@@ -53,12 +53,20 @@ type Recorder struct {
 }
 
 // NewRecorder records the responses of next, or of the default transport
-// if next is nil. It creates dir if needed.
+// if next is nil. It creates dir if needed, and checks that it can write
+// there.
 func NewRecorder(dir string, next http.RoundTripper) (*Recorder, error) {
 	if next == nil {
 		next = http.DefaultTransport
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("snapshot: %w", err)
+	}
+	f, err := os.CreateTemp(dir, ".writable-*")
+	if err != nil {
+		return nil, fmt.Errorf("snapshot: %w", err)
+	}
+	if err := errors.Join(f.Close(), os.Remove(f.Name())); err != nil {
 		return nil, fmt.Errorf("snapshot: %w", err)
 	}
 	return &Recorder{dir: dir, next: next, now: time.Now}, nil

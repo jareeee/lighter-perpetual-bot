@@ -60,7 +60,7 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	client := lighter.New(*baseURL, &http.Client{Transport: recorder, Timeout: 10 * time.Second}, lighter.DefaultInterval)
-	market, err := whenReachable(ctx, stdout, marketRetry, func() (int, error) {
+	market, err := retryWhile(ctx, stdout, marketRetry, lighter.Transient, func() (int, error) {
 		return client.PerpMarketID(ctx, *symbol)
 	})
 	if ctx.Err() != nil {
@@ -101,18 +101,23 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// whenReachable calls f until it does anything but fail because Lighter
-// cannot be reached, with a pause in between. It stops early if ctx ends.
-func whenReachable[T any](ctx context.Context, out io.Writer, pause time.Duration, f func() (T, error)) (T, error) {
+// retryWhile calls f until it succeeds or fails with an error that again
+// rejects, with a pause in between. If ctx ends first, the error wraps
+// ctx's and has the text of f's last one before that.
+func retryWhile[T any](ctx context.Context, out io.Writer, pause time.Duration, again func(error) bool, f func() (T, error)) (T, error) {
+	var last error
 	for {
 		v, err := f()
-		if !lighter.Transient(err) {
+		if err == nil || !again(err) {
 			return v, err
+		}
+		if last == nil || ctx.Err() == nil { // else f failed because ctx ended
+			last = err
 		}
 		// After a rate limit the client itself may wait longer.
 		fmt.Fprintf(out, "%v; trying again in %v or more\n", err, pause)
-		if err := settle.WaitUntil(ctx, time.Now().Add(pause)); err != nil {
-			return v, err
+		if end := settle.WaitUntil(ctx, time.Now().Add(pause)); end != nil {
+			return v, fmt.Errorf("%w; the last try failed: %s", end, last.Error())
 		}
 	}
 }

@@ -70,7 +70,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 
 - Every PR: `go test -race ./...`, tests on dummy responses served by `httptest`, CI green on amd64 and arm64.
 - 2c: hand cases cover a full window, a missing 4h candle, start hours 16 and 4, and a window that crosses midnight.
-- 2h, local only: `bot fetch --strategy "$STRATEGY_PATH"` on live data passes all input checks (exit 0). Only its summary line is shared.
+- 2h, local only: `bot fetch --strategy "$STRATEGY_PATH" --delay 5s` on live data passes all input checks (exit 0). Only its summary line is shared.
 
 ## Done when
 

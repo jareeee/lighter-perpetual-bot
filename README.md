@@ -53,10 +53,10 @@ go run ./cmd/bot fetch --strategy examples/strategy.example.json --delay 5s
 ```
 
 - It takes the newest boundary. With `--wait` it waits for the next one and must finish within `--limit` (15 minutes) after it.
-- The close counts as final once two reads in a row agree. `--delay` is the time from the boundary to the first read, `--retry` the time between reads.
+- The close counts as final once two reads in a row agree. `--delay` (required) is the time from the boundary to the first read, `--retry` the time between reads.
 - Every raw response is recorded in `--snapshots` (default `$SNAPSHOT_DIR`, or `data/snapshots`).
-- `12H candles 160/160` in the summary line is how many candles it got and how many it asked for, not how many the strategy needs. The line is safe to share. If a check fails, do not share the error above it: its candle number says something about the strategy.
-- Exit codes: `0` every check passes, `1` a check fails, the close did not settle, Lighter gave no usable data or the strategy file is invalid, `2` usage or I/O.
+- `12H candles 160/160` in the summary line is how many candles it got and how many it asked for, not how many the strategy needs. **Share the line only if the two numbers are equal.** Otherwise the result tells where the missing candle is compared to the strategy's history, and so does the error above it.
+- Exit codes: `0` every check passes, `1` a check fails, the close did not settle, Lighter gave no usable data or the strategy file is invalid, `2` usage, or a file or directory that cannot be used.
 
 ## Development
 

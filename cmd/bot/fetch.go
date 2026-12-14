@@ -23,10 +23,10 @@ import (
 	"github.com/jareeee/lighter-perpetual-bot/internal/strategy"
 )
 
-// historyPage is how many 12H candles fetch asks for: one request's worth
-// of source candles. It is not the strategy's min_history_candles, because
-// that number is secret and fetch prints how many candles it got.
-const historyPage = 160
+// windows is how many 12H candles fetch asks for: one request's worth of
+// source candles. It does not depend on the strategy's min_history_candles,
+// because that number is secret and fetch prints this one.
+const windows = 160
 
 // requestInterval is a variable for the tests.
 var requestInterval = lighter.DefaultInterval
@@ -34,7 +34,7 @@ var requestInterval = lighter.DefaultInterval
 // fetch gets the 12H candles for one boundary from Lighter and runs the
 // strategy's input checks on them. It never computes a prediction. Exit
 // codes: 0 the checks pass, 1 they fail, there is no settled candle or the
-// strategy is invalid, 2 usage or I/O.
+// strategy is invalid, 2 usage, or a file or directory that cannot be used.
 func fetch(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -81,6 +81,9 @@ func fetch(args []string, stdout, stderr io.Writer) int {
 	if _, err := candles.Build12H(nil, s.CandleStartHourUTC); err != nil {
 		return fail(1, err)
 	}
+	if s.MinHistoryCandles > windows {
+		return fail(1, fmt.Errorf("the strategy needs more than the %d candles fetch gets", windows))
+	}
 	recorder, err := snapshot.NewRecorder(*dir, nil)
 	if err != nil {
 		return fail(2, err)
@@ -92,9 +95,12 @@ func fetch(args []string, stdout, stderr io.Writer) int {
 	boundary, rule := target(time.Now(), s.CandleStartHourUTC, *wait, rule)
 	id := fmt.Sprintf("strategy %s…  boundary %s", hex.EncodeToString(sum[:])[:hashPrefix], boundary.Format(time.RFC3339))
 	fmt.Fprintln(stdout, id)
-	built, windows, err := history(ctx, client, stdout, s, rule, boundary)
+	built, err := history(ctx, client, stdout, s, rule, boundary)
 	if ctx.Err() != nil {
 		return fail(1, errors.New("interrupted"))
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fail(1, fmt.Errorf("the limit passed: %w", err))
 	}
 	if err != nil {
 		return fail(1, err)
@@ -126,9 +132,8 @@ func target(now time.Time, startHour int, wait bool, rule settle.Rule) (time.Tim
 }
 
 // history waits until the close at boundary has settled and returns the 12H
-// candles up to it, and how many it asked for. All of it must be done
-// within the rule's limit.
-func history(ctx context.Context, client *lighter.Client, out io.Writer, s strategy.Strategy, rule settle.Rule, boundary time.Time) ([]lighter.Candle, int, error) {
+// candles up to it. All of it must be done within the rule's limit.
+func history(ctx context.Context, client *lighter.Client, out io.Writer, s strategy.Strategy, rule settle.Rule, boundary time.Time) ([]lighter.Candle, error) {
 	deadline := boundary.Add(rule.Limit)
 	limited, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
@@ -136,11 +141,11 @@ func history(ctx context.Context, client *lighter.Client, out io.Writer, s strat
 	// The strategy names the market the way the exchange it was trained on
 	// does, such as ETHUSDT. Lighter names it by the base asset.
 	symbol := strings.TrimSuffix(s.Symbol, "USDT")
-	market, err := whenReachable(limited, out, marketRetry, func() (int, error) {
+	market, err := retryWhile(limited, out, rule.Retry, lighter.Transient, func() (int, error) {
 		return client.PerpMarketID(limited, symbol)
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	settled, err := rule.Candle(ctx, func(ctx context.Context, boundary time.Time) (lighter.Candle, time.Time, error) {
 		candle, at, err := client.CandleEndingAt(ctx, market, lighter.Resolution4h, boundary)
@@ -150,22 +155,23 @@ func history(ctx context.Context, client *lighter.Client, out io.Writer, s strat
 		return candle, at, err
 	}, boundary)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	fmt.Fprintf(out, "close confirmed at %s\n", time.Now().UTC().Format(time.RFC3339))
 
-	windows := (s.MinHistoryCandles + historyPage - 1) / historyPage * historyPage
-	built, err := whenReachable(limited, out, rule.Retry, func() ([]lighter.Candle, error) {
+	// Like the rule, go on after any failure: the next try may work.
+	always := func(error) bool { return true }
+	built, err := retryWhile(limited, out, rule.Retry, always, func() ([]lighter.Candle, error) {
 		return candles.UpTo(limited, client, market, settled, s.CandleStartHourUTC, windows)
 	})
 	if err != nil {
-		return nil, 0, fmt.Errorf("history: %w", err)
+		return nil, fmt.Errorf("history: %w", err)
 	}
 	// The deadline of limited stands still while the computer sleeps.
 	if time.Now().Round(0).After(deadline) {
-		return nil, 0, errors.New("history: the limit passed")
+		return nil, fmt.Errorf("history: %w", context.DeadlineExceeded)
 	}
-	return built, windows, nil
+	return built, nil
 }
 
 // inputs converts the newest n candles for the evaluator, or all if there
