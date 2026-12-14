@@ -102,11 +102,20 @@ func (c *Client) pause(d time.Duration) {
 	c.mu.Unlock()
 }
 
-// get requests path with query and decodes a successful body into v. It
-// returns the raw body as well, for snapshots.
-func (c *Client) get(ctx context.Context, path string, query url.Values, v any) ([]byte, error) {
+// response is a raw response, as get received it.
+type response struct {
+	body []byte
+	// generatedAt is the Date header: when Lighter produced the body, by
+	// its own clock and to the second below. Lighter's CDN caches responses
+	// for about 10 seconds and keeps the original Date, so this can be
+	// older than the request. It is zero if the header is missing.
+	generatedAt time.Time
+}
+
+// get requests path with query and decodes a successful body into v.
+func (c *Client) get(ctx context.Context, path string, query url.Values, v any) (response, error) {
 	if err := c.wait(ctx); err != nil {
-		return nil, err
+		return response{}, err
 	}
 	u := c.baseURL + path
 	if len(query) > 0 {
@@ -114,21 +123,26 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, v any) 
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, err
+		return response{}, err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "lighter-perpetual-bot")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("lighter %s: %w", path, err)
+		return response{}, fmt.Errorf("lighter %s: %w", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }() // the body is fully read; a close error changes nothing
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return nil, fmt.Errorf("lighter %s: read body: %w", path, err)
+		return response{}, fmt.Errorf("lighter %s: read body: %w", path, err)
 	}
 	if len(body) > maxBody {
-		return nil, fmt.Errorf("lighter %s: response larger than %d bytes", path, maxBody)
+		return response{}, fmt.Errorf("lighter %s: response larger than %d bytes", path, maxBody)
+	}
+
+	r := response{body: body}
+	if d, err := http.ParseTime(resp.Header.Get("Date")); err == nil {
+		r.generatedAt = d.UTC()
 	}
 
 	var head struct {
@@ -144,15 +158,15 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, v any) 
 		if head.Code != nil {
 			code = *head.Code
 		}
-		return body, &APIError{Path: path, Status: resp.StatusCode, Code: code, Message: head.Message}
+		return r, &APIError{Path: path, Status: resp.StatusCode, Code: code, Message: head.Message}
 	}
 	if headErr != nil || head.Code == nil {
-		return body, fmt.Errorf("lighter %s: http 200 but the body is not a JSON object with a code", path)
+		return r, fmt.Errorf("lighter %s: http 200 but the body is not a JSON object with a code", path)
 	}
 	if err := json.Unmarshal(body, v); err != nil {
-		return body, fmt.Errorf("lighter %s: decode: %w", path, err)
+		return r, fmt.Errorf("lighter %s: decode: %w", path, err)
 	}
-	return body, nil
+	return r, nil
 }
 
 // retryAfter reads a Retry-After header in seconds, falling back to
