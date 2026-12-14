@@ -55,7 +55,8 @@ func (c *Client) Candles(ctx context.Context, marketID int, res Resolution, star
 	}
 
 	return pageBack(start, end, res.dur, func(pageEnd time.Time) ([]Candle, time.Time, error) {
-		return c.candlePage(ctx, marketID, res, start, pageEnd)
+		page, err := c.candlePage(ctx, marketID, res, start, pageEnd)
+		return page.closed, page.oldest, err
 	})
 }
 
@@ -79,11 +80,44 @@ type wireCandle struct {
 	CloseRaw json.RawMessage `json:"C"`
 }
 
-// candlePage makes one request. It returns the candles that open at or
-// after start and had closed when Lighter produced the response, and the
-// open time of the oldest candle received, kept or not (zero if there was
-// none). That time is always before end, so paging always moves back.
-func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, start, end time.Time) (closed []Candle, oldest time.Time, err error) {
+// ErrNoCandle means the response has no closed candle that ends at the time
+// asked for.
+var ErrNoCandle = errors.New("lighter: no closed candle ends at that time")
+
+// CandleEndingAt reads the closed candle that ends at end, and when Lighter
+// produced the response. Every call gets a new response instead of one the
+// CDN cached, so two calls are two observations.
+func (c *Client) CandleEndingAt(ctx context.Context, marketID int, res Resolution, end time.Time) (Candle, time.Time, error) {
+	if res.dur <= 0 || !end.Equal(end.Truncate(res.dur)) {
+		return Candle{}, time.Time{}, errors.New("lighter: candle: end is not on the candle grid")
+	}
+	// The cache tells requests apart by their end, to the millisecond. An
+	// end up to a second late can only add the candle that opens there,
+	// which is skipped.
+	nonce := time.Duration(1+c.reads.Add(1)%999) * time.Millisecond
+	page, err := c.candlePage(ctx, marketID, res, end.Add(-res.dur), end.Add(nonce))
+	if err != nil {
+		return Candle{}, time.Time{}, err
+	}
+	if len(page.closed) == 0 || !page.closed[0].OpenTime.Add(res.dur).Equal(end) {
+		return Candle{}, page.generatedAt, ErrNoCandle
+	}
+	return page.closed[0], page.generatedAt, nil
+}
+
+// candlePage is the result of one candle request.
+type candlePage struct {
+	// closed has the candles that open at or after the requested start and
+	// had closed when Lighter produced the response.
+	closed []Candle
+	// oldest is the open time of the oldest candle received, kept or not,
+	// and zero if there was none. It is always before the requested end.
+	oldest      time.Time
+	generatedAt time.Time
+}
+
+// candlePage makes one request.
+func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, start, end time.Time) (candlePage, error) {
 	query := url.Values{
 		"market_id":       {strconv.Itoa(marketID)},
 		"resolution":      {res.name},
@@ -98,30 +132,31 @@ func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, s
 	}
 	raw, err := c.get(ctx, "/candles", query, &resp)
 	if err != nil {
-		return nil, time.Time{}, err
+		return candlePage{}, err
 	}
 	if raw.generatedAt.IsZero() {
-		return nil, time.Time{}, errors.New("lighter: candles: the response has no valid Date header")
+		return candlePage{}, errors.New("lighter: candles: the response has no valid Date header")
 	}
 	if resp.Resolution != res.name {
-		return nil, time.Time{}, fmt.Errorf("lighter: asked for %s candles, got %q", res.name, resp.Resolution)
+		return candlePage{}, fmt.Errorf("lighter: asked for %s candles, got %q", res.name, resp.Resolution)
 	}
 	if resp.Candles == nil { // an empty range is [], never null or absent
-		return nil, time.Time{}, errors.New("lighter: candles: the response has no candle list")
+		return candlePage{}, errors.New("lighter: candles: the response has no candle list")
 	}
+	page := candlePage{generatedAt: raw.generatedAt}
 	var previous time.Time
 	for i, w := range resp.Candles {
 		open, err := w.openTime(res)
 		if err != nil {
-			return nil, time.Time{}, fmt.Errorf("lighter: candle %d: %w", i, err)
+			return candlePage{}, fmt.Errorf("lighter: candle %d: %w", i, err)
 		}
 		if !open.Before(end) {
-			return nil, time.Time{}, fmt.Errorf("lighter: candle %d opens at or after the requested end", i)
+			return candlePage{}, fmt.Errorf("lighter: candle %d opens at or after the requested end", i)
 		}
 		if i == 0 {
-			oldest = open
+			page.oldest = open
 		} else if !previous.Before(open) {
-			return nil, time.Time{}, fmt.Errorf("lighter: candle %d does not open after candle %d", i, i-1)
+			return candlePage{}, fmt.Errorf("lighter: candle %d does not open after candle %d", i, i-1)
 		}
 		previous = open
 		// A cached response can reach back before start. Skip unwanted
@@ -131,11 +166,11 @@ func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, s
 		}
 		k, err := w.candle(open)
 		if err != nil {
-			return nil, time.Time{}, fmt.Errorf("lighter: candle %d: %w", i, err)
+			return candlePage{}, fmt.Errorf("lighter: candle %d: %w", i, err)
 		}
-		closed = append(closed, k)
+		page.closed = append(page.closed, k)
 	}
-	return closed, oldest, nil
+	return page, nil
 }
 
 // openTime checks and converts the candle's open time.

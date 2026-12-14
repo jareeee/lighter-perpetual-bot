@@ -2,6 +2,7 @@ package lighter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -220,3 +221,33 @@ func TestCandlesRejectsBadArguments(t *testing.T) {
 		t.Errorf("zero resolution: error = %v", err)
 	}
 }
+
+func TestCandleEndingAt(t *testing.T) {
+	ends := map[string]bool{}
+	requests := 0
+	c := fakeCandles(t, day.AddDate(0, 0, -1), day.Add(h4+time.Second), 5, &requests)
+	c.http.Transport = roundTripper(func(r *http.Request) (*http.Response, error) {
+		ends[r.URL.Query().Get("end_timestamp")] = true
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	for range 3 {
+		got, at, err := c.CandleEndingAt(context.Background(), 7, Resolution4h, day.Add(h4))
+		if err != nil || !got.OpenTime.Equal(day) || !at.Equal(day.Add(h4+time.Second)) {
+			t.Fatalf("CandleEndingAt = %+v, %v, %v", got, at, err)
+		}
+	}
+	if len(ends) != 3 {
+		t.Errorf("3 reads used the ends %v, want 3 different ones to miss the cache", ends)
+	}
+	// It ends after the response was produced, so it is still moving.
+	if _, _, err := c.CandleEndingAt(context.Background(), 7, Resolution4h, day.Add(2*h4)); !errors.Is(err, ErrNoCandle) {
+		t.Errorf("open candle: error = %v, want ErrNoCandle", err)
+	}
+	if _, _, err := c.CandleEndingAt(context.Background(), 7, Resolution4h, day.Add(time.Hour)); err == nil {
+		t.Error("end off the grid: no error")
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
