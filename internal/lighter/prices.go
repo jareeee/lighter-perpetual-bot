@@ -19,11 +19,13 @@ type Prices struct {
 	At time.Time
 }
 
-// Prices returns the current prices of a perpetual market.
+// Prices returns the current prices of an active perpetual market. A halted
+// market is an error: it stays listed with its last prices.
 func (c *Client) Prices(ctx context.Context, marketID int) (Prices, error) {
 	var resp struct {
 		Markets []struct {
 			MarketID *int     `json:"market_id"`
+			Status   string   `json:"status"`
 			Mark     string   `json:"mark_price"`
 			Index    string   `json:"index_price"`
 			Last     *float64 `json:"last_trade_price"` // a number, unlike the others
@@ -40,6 +42,9 @@ func (c *Client) Prices(ctx context.Context, marketID int) (Prices, error) {
 		return Prices{}, fmt.Errorf("lighter: prices: the response is not for perp market %d alone", marketID)
 	}
 	m := resp.Markets[0]
+	if m.Status != "active" {
+		return Prices{}, fmt.Errorf("lighter: prices: perp market %d is %q, not active", marketID, m.Status)
+	}
 	out := Prices{At: raw.generatedAt}
 	if out.Mark, err = parseFinite(m.Mark); err != nil {
 		return Prices{}, fmt.Errorf("lighter: mark price: %w", err)

@@ -8,7 +8,7 @@ import (
 )
 
 const pricesBody = `{"code": 200, "order_book_details": [
-  {"symbol": "ETH", "market_id": 7, "mark_price": "100.5", "index_price": "101.25", "last_trade_price": 99.75}
+  {"symbol": "ETH", "market_id": 7, "status": "active", "mark_price": "100.5", "index_price": "101.25", "last_trade_price": 99.75}
 ], "spot_order_book_details": []}`
 
 func TestPrices(t *testing.T) {
@@ -30,6 +30,8 @@ func TestPricesRejects(t *testing.T) {
 		{"other market", `"market_id": 7`, `"market_id": 8`, "not for perp market 7"},
 		{"no market id", `"market_id": 7, `, ``, "not for perp market 7"},
 		{"no market", pricesBody, `{"code": 200, "order_book_details": []}`, "not for perp market 7"},
+		{"inactive", `"active"`, `"inactive"`, "not active"},
+		{"no status", `"status": "active", `, ``, "not active"},
 		{"no mark", `"mark_price": "100.5", `, ``, "mark price"},
 		{"mark not a number", `"100.5"`, `"NaN"`, "mark price"},
 		{"no index", `"index_price": "101.25", `, ``, "index price"},
