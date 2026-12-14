@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,6 +37,8 @@ const maxBody = 8 << 20
 type Client struct {
 	baseURL string
 	http    *http.Client
+
+	reads atomic.Int64 // calls of CandleEndingAt
 
 	mu       sync.Mutex
 	interval time.Duration

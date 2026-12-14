@@ -59,8 +59,9 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 | 2d | `feat/lighter-funding` | `Fundings` (second timestamps) | 2b |
 | 2d′ | `feat/lighter-prices` | Mark, index and last price | 2a |
 | 2e | `feat/snapshots` | Record raw responses as JSONL; a replay transport for the client | 2a |
-| 2f | `feat/settle-probe` | `Candles` also returns when the response was produced (its `Date`); `bot probe-settle`: poll around a boundary and record every read; a report of when the boundary candle stopped changing | 2b, 2e |
-| - | (measurement) | Run the probe over at least 6 boundaries (3 days) and write the results into this plan | 2f |
+| 2f | `feat/boundary-candle` | `CandleEndingAt`: one fresh, uncached read of the 4h candle that ends at a boundary, with the time Lighter produced it | 2b |
+| 2f′ | `feat/settle-probe` | `bot probe-settle`: read the candle every few seconds after it ends, record every response, and report when it stopped changing | 2f, 2e |
+| - | (measurement) | Run the probe over at least 6 boundaries and write the results into this plan. Any 4h boundary will do, since the candle measured is a 4h one, so this takes about a day | 2f′ |
 | 2g | `feat/settled-fetch` | The settle rule, with defaults taken from the measurement | 2c, measurement |
 | 2h | `feat/fetch-cli` | `bot fetch`: market lookup, settled candles, 12H build, snapshot, input checks of the evaluator; prints counts and times only, no prediction or direction | 2g |
 
