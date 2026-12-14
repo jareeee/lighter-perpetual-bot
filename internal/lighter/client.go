@@ -5,6 +5,7 @@ package lighter
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,6 +66,21 @@ type APIError struct {
 
 func (e *APIError) Error() string {
 	return fmt.Sprintf("lighter %s: http %d, code %d: %s", e.Path, e.Status, e.Code, e.Message)
+}
+
+// Transient reports whether err is a failure that the same request may not
+// have again a little later: no connection, a timeout, a rate limit or a
+// server error. A response that makes no sense is not transient.
+func Transient(err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return false // we gave up, not the server
+	}
+	var api *APIError
+	if errors.As(err, &api) {
+		return api.Status == http.StatusTooManyRequests || api.Status >= http.StatusInternalServerError
+	}
+	var request *url.Error
+	return errors.As(err, &request) // no usable response at all
 }
 
 // wait blocks until the rate limit allows a request, or ctx is done. A

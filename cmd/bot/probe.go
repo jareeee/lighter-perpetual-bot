@@ -24,6 +24,10 @@ const lateLimit = 10 * time.Second
 // and still count as measured.
 const gapLimit = 30 * time.Second
 
+// marketRetry is the time between tries to look up the market while Lighter
+// cannot be reached. It is a variable for the tests.
+var marketRetry = 30 * time.Second
+
 // probeSettle measures how long Lighter's 4h candle keeps changing after it
 // ends. It watches the next 4h boundaries one after the other and prints a
 // report for each, until it has measured enough of them. Exit codes: 0
@@ -57,6 +61,13 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 	}
 	client := lighter.New(*baseURL, &http.Client{Transport: recorder, Timeout: 10 * time.Second}, lighter.DefaultInterval)
 	market, err := client.PerpMarketID(ctx, *symbol)
+	for lighter.Transient(err) {
+		fmt.Fprintf(stdout, "%v; trying again in %v\n", err, marketRetry)
+		if settle.WaitUntil(ctx, time.Now().Add(marketRetry)) != nil {
+			break // interrupted: err says what went wrong
+		}
+		market, err = client.PerpMarketID(ctx, *symbol)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "bot probe-settle: %v\n", err)
 		return 1

@@ -159,3 +159,33 @@ func TestRateLimitHonoursContext(t *testing.T) {
 		t.Errorf("error = %v, want context.DeadlineExceeded", err)
 	}
 }
+
+func TestTransient(t *testing.T) {
+	ctx := context.Background()
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	slow := serve(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	slow.http.Timeout = 20 * time.Millisecond
+	tests := []struct {
+		name string
+		c    *Client
+		ctx  context.Context
+		want bool
+	}{
+		{"no connection", New("http://127.0.0.1:1", nil, 0), ctx, true},
+		{"timeout", slow, ctx, true},
+		{"rate limited", serve(t, reply(429, `{}`)), ctx, true},
+		{"server error", serve(t, reply(502, `<html>`)), ctx, true},
+		{"bad request", serve(t, reply(400, `{"code": 22400}`)), ctx, false},
+		{"not JSON", serve(t, reply(200, `<html>`)), ctx, false},
+		{"canceled by us", New("http://127.0.0.1:1", nil, 0), canceled, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.c.Markets(tt.ctx)
+			if err == nil || Transient(err) != tt.want {
+				t.Errorf("Transient(%v) = %v, want %v", err, !tt.want, tt.want)
+			}
+		})
+	}
+}
