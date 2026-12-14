@@ -27,7 +27,9 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 - **The 12h grid is 00:00/12:00 UTC.** The contract needs candles that open at 16:00 and 04:00, so Lighter's own 12h candles fail `misaligned_end`.
   - The **4h** grid includes 04:00 and 16:00.
   - On the sample checked, 4h, 1h and 12h closes agree where their ends coincide. For example, the 4h candle opening 20:00 closed at the same price as the 12h candle opening 12:00.
-- **Funding:** `GET /fundings?market_id&resolution=1h|1d&...`. Fields are `timestamp` (in **seconds**, unlike candles), `rate` and `value` (strings) and `direction`.
+- **Funding:** `GET /fundings?market_id&resolution=1h|1d&...`. Fields are `timestamp` (in **seconds**, unlike candles), `rate` and `value` (strings) and `direction` (checked 2026-12-14).
+  - One payment per hour. `value` is USD per unit of the base asset, and `direction` is the side that pays it. `rate` is the same payment as a percentage of the price, rounded to 4 decimals, so the bot uses `value`.
+  - Both ends of the requested range are exclusive, and at most about 750 payments come back per call.
 - **Mark and index price:** `mark_price` and `index_price` (strings) in `orderBookDetails`.
 - **Rate limit:** about 60 weighted requests per rolling minute for standard accounts. The official table did not render, so this figure is unconfirmed, and the client stays well below it. One boundary needs a handful of requests.
 
@@ -54,7 +56,8 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 | 2a | `feat/lighter-client` | `internal/lighter` HTTP client: base URL, timeout, rate limiter, `code` check; `Markets` and market lookup by symbol | - |
 | 2b | `feat/lighter-candles` | `Candles`: ms timestamps, paging past 500, dropping the candle in progress, validation | 2a |
 | 2c | `feat/candles-12h` | Build 12H candles from 4h for a strategy start hour, complete windows only | 2b |
-| 2d | `feat/lighter-funding-mark` | `Fundings` (second timestamps) and mark and index price | 2a |
+| 2d | `feat/lighter-funding` | `Fundings` (second timestamps) | 2b |
+| 2d′ | `feat/lighter-prices` | Mark, index and last price | 2a |
 | 2e | `feat/snapshots` | Record raw responses as JSONL; a replay transport for the client | 2a |
 | 2f | `feat/settle-probe` | `Candles` also returns when the response was produced (its `Date`); `bot probe-settle`: poll around a boundary and record every read; a report of when the boundary candle stopped changing | 2b, 2e |
 | - | (measurement) | Run the probe over at least 6 boundaries (3 days) and write the results into this plan | 2f |

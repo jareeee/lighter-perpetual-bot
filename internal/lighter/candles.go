@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"slices"
 	"strconv"
 	"time"
 )
@@ -55,34 +54,9 @@ func (c *Client) Candles(ctx context.Context, marketID int, res Resolution, star
 		start = aligned.Add(res.dur)
 	}
 
-	// A page can stop short of start: a call returns at most 500 candles,
-	// the newest in the range, and the CDN ignores start, so it can serve
-	// the response to an earlier, shorter request. Page backwards until
-	// start is reached or there is nothing older. One empty page is no
-	// proof of that, since it can be such a cached response too: step one
-	// candle back, which the cache sees as another request, and ask again.
-	var out []Candle
-	wasEmpty := false
-	for pageEnd := end; start.Before(pageEnd); {
-		closed, oldest, err := c.candlePage(ctx, marketID, res, start, pageEnd)
-		if err != nil {
-			return nil, err
-		}
-		empty := oldest.IsZero()
-		if empty && wasEmpty {
-			break
-		}
-		wasEmpty = empty
-		if empty {
-			pageEnd = pageEnd.Add(-res.dur)
-			continue
-		}
-		slices.Reverse(closed)
-		out = append(out, closed...)
-		pageEnd = oldest
-	}
-	slices.Reverse(out)
-	return out, nil
+	return pageBack(start, end, res.dur, func(pageEnd time.Time) ([]Candle, time.Time, error) {
+		return c.candlePage(ctx, marketID, res, start, pageEnd)
+	})
 }
 
 // wireCandle is a candle as the API sends it. Pointers tell a missing field
