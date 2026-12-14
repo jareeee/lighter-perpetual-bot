@@ -20,14 +20,18 @@ import (
 // slept, and still say something about the moments after the boundary.
 const lateLimit = 10 * time.Second
 
+// gapLimit is the longest stretch without a read that a boundary may have
+// and still count as measured.
+const gapLimit = 30 * time.Second
+
 // probeSettle measures how long Lighter's 4h candle keeps changing after it
 // ends. It watches the next 4h boundaries one after the other and prints a
-// report for each. Exit codes: 0 done, 1 interrupted or it could not start,
-// 2 usage.
+// report for each, until it has measured enough of them. Exit codes: 0
+// done, 1 interrupted or no market, 2 usage or I/O.
 func probeSettle(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("probe-settle", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	count := fs.Int("boundaries", 6, "how many 4h boundaries to watch")
+	count := fs.Int("boundaries", 6, "how many 4h boundaries to measure")
 	symbol := fs.String("symbol", "ETH", "perp `symbol`")
 	dir := fs.String("snapshots", "data/snapshots", "`directory` for the raw responses")
 	interval := fs.Duration("interval", 5*time.Second, "time between reads")
@@ -49,7 +53,7 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 	recorder, err := snapshot.NewRecorder(*dir, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "bot probe-settle: %v\n", err)
-		return 1
+		return 2
 	}
 	client := lighter.New(*baseURL, &http.Client{Transport: recorder, Timeout: 10 * time.Second}, lighter.DefaultInterval)
 	market, err := client.PerpMarketID(ctx, *symbol)
@@ -77,6 +81,10 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			fmt.Fprintln(stderr, "bot probe-settle: interrupted")
 			return 1
+		}
+		if report.MaxGap > gapLimit {
+			fmt.Fprintf(stdout, "  not counted: no read for %v\n", report.MaxGap)
+			continue
 		}
 		done++
 	}
