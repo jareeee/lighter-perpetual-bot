@@ -18,6 +18,8 @@ Detailed plan: [`docs/plans/phase-1.md`](plans/phase-1.md).
 - Measure when Lighter's latest close becomes final. On Bitget, a close fetched exactly at the boundary sometimes changed on the next fetch. Pick a settle rule: wait N seconds, or re-fetch until two reads agree.
 - Record raw candle snapshots so later phases can replay them.
 
+Detailed plan: [`docs/plans/phase-2.md`](plans/phase-2.md).
+
 ## Phase 3: Paper engine
 
 Port the paper trader's behaviour to Go:
