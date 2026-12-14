@@ -6,7 +6,9 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestProbeSettleUsage(t *testing.T) {
@@ -46,5 +48,27 @@ func TestProbeSettleNeedsMarket(t *testing.T) {
 	}
 	if files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(files) != 1 {
 		t.Errorf("snapshot files = %v, want the market list recorded", files)
+	}
+}
+
+// A network that is down for a moment at the start must not end a
+// measurement that takes a day.
+func TestProbeSettleRetriesMarketLookup(t *testing.T) {
+	old := marketRetry
+	marketRetry = time.Millisecond
+	t.Cleanup(func() { marketRetry = old })
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) < 3 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte(`{"code": 200, "order_book_details": []}`))
+	}))
+	t.Cleanup(srv.Close)
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"probe-settle", "--url", srv.URL, "--snapshots", t.TempDir()}, &stdout, &stderr)
+	if code != 1 || calls.Load() != 3 || strings.Count(stdout.String(), "trying again") != 2 {
+		t.Errorf("exit code %d after %d calls, stdout %q; want 2 retries, then no market", code, calls.Load(), &stdout)
 	}
 }

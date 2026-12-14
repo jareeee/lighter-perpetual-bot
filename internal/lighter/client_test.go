@@ -3,6 +3,9 @@ package lighter
 import (
 	"context"
 	"errors"
+	"io"
+	"io/fs"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -157,5 +160,62 @@ func TestRateLimitHonoursContext(t *testing.T) {
 	defer cancel()
 	if _, err := c.Markets(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("error = %v, want context.DeadlineExceeded", err)
+	}
+}
+
+// tlsServer is an HTTPS server whose certificate nobody trusts.
+func tlsServer(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(reply(200, `{}`))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestTransient(t *testing.T) {
+	ctx := context.Background()
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	slow := serve(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	slow.http.Timeout = 20 * time.Millisecond
+	stalls := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte(`{"code"`))
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	})
+	stalls.http.Timeout = 50 * time.Millisecond
+	dropped := serve(t, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	noDisk := New("http://127.0.0.1:1", &http.Client{Transport: roundTripper(func(*http.Request) (*http.Response, error) {
+		return nil, &fs.PathError{Op: "open", Path: "x", Err: fs.ErrPermission}
+	})}, 0)
+	tests := []struct {
+		name string
+		c    *Client
+		ctx  context.Context
+		want bool
+	}{
+		{"body stalls", stalls, ctx, true},
+		{"connection dropped", dropped, ctx, true},
+		{"server error in the body", serve(t, reply(200, `{"code": 500}`)), ctx, true},
+		{"snapshot cannot be written", noDisk, ctx, false},
+		{"no scheme", New("localhost:8080", nil, 0), ctx, false},
+		{"unknown certificate", New(tlsServer(t), nil, 0), ctx, false},
+		{"no connection", New("http://127.0.0.1:1", nil, 0), ctx, true},
+		{"timeout", slow, ctx, true},
+		{"rate limited", serve(t, reply(429, `{}`)), ctx, true},
+		{"server error", serve(t, reply(502, `<html>`)), ctx, true},
+		{"bad request", serve(t, reply(400, `{"code": 22400}`)), ctx, false},
+		{"not JSON", serve(t, reply(200, `<html>`)), ctx, false},
+		{"canceled by us", New("http://127.0.0.1:1", nil, 0), canceled, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.c.Markets(tt.ctx)
+			if err == nil || Transient(err) != tt.want {
+				t.Errorf("Transient(%v) = %v, want %v", err, !tt.want, tt.want)
+			}
+		})
 	}
 }
