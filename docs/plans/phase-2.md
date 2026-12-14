@@ -29,7 +29,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
   - On the sample checked, 4h, 1h and 12h closes agree where their ends coincide. For example, the 4h candle opening 20:00 closed at the same price as the 12h candle opening 12:00.
 - **Funding:** `GET /fundings?market_id&resolution=1h|1d&...`. Fields are `timestamp` (in **seconds**, unlike candles), `rate` and `value` (strings) and `direction` (checked 2026-12-14).
   - One payment per hour. `value` is USD per unit of the base asset, and `direction` is the side that pays it. `rate` is the same payment as a percentage of the price, rounded to 4 decimals, so the bot uses `value`.
-  - Both ends of the requested range are exclusive, and at most about 750 payments come back per call.
+  - The end of the requested range is exclusive. The start is too, except that the payment at the start does come back when the range reaches the latest payment. At most about 750 payments come back per call.
 - **Mark and index price:** `mark_price` and `index_price` (strings) in `orderBookDetails`.
 - **Rate limit:** about 60 weighted requests per rolling minute for standard accounts. The official table did not render, so this figure is unconfirmed, and the client stays well below it. One boundary needs a handful of requests.
 

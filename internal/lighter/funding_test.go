@@ -2,6 +2,7 @@ package lighter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -15,7 +16,8 @@ func fundingRow(at time.Time, value, direction string) string {
 }
 
 // fakeFundings serves an hourly dummy payment the way the live API does:
-// both ends are exclusive and only the newest limit payments come back.
+// both ends are exclusive and only the newest limit payments come back. See
+// TestFundingsSkipsPaymentAtStart for the exception at start.
 func fakeFundings(t *testing.T, limit int, requests *int) *Client {
 	t.Helper()
 	return serve(t, func(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +79,27 @@ func TestFundingDirection(t *testing.T) {
 	got, err := c.Fundings(context.Background(), 7, day, day.Add(2*time.Hour))
 	if err != nil || len(got) != 2 || got[0].LongPays != 0.5 || got[1].LongPays != -0.25 {
 		t.Errorf("Fundings = %+v, %v; want long paying 0.5, then -0.25", got, err)
+	}
+}
+
+func TestFundingsSkipsPaymentAtStart(t *testing.T) {
+	// It is not ours, so it must not count, nor fail the call.
+	c := serve(t, fundingReply(fundingRow(day, "", "?")+","+fundingRow(day.Add(time.Hour), "0.02", "long")))
+	got, err := c.Fundings(context.Background(), 7, day, day.Add(time.Hour))
+	if err != nil || len(got) != 1 || !got[0].Time.Equal(day.Add(time.Hour)) {
+		t.Errorf("Fundings = %+v, %v; want only the payment after start", got, err)
+	}
+}
+
+func TestFundingsNotPublished(t *testing.T) {
+	for name, rows := range map[string]string{
+		"newest missing": fundingRow(day.Add(time.Hour), "0.02", "long"),
+		"all missing":    "",
+	} {
+		_, err := serve(t, fundingReply(rows)).Fundings(context.Background(), 7, day, day.Add(2*time.Hour))
+		if !errors.Is(err, ErrFundingNotPublished) {
+			t.Errorf("%s: error = %v, want ErrFundingNotPublished", name, err)
+		}
 	}
 }
 
