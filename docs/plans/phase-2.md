@@ -45,7 +45,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
   - Re-fetch every 5 seconds until two reads in a row agree on the close and last trade id of the 4h candle that ends at the boundary.
   - The two reads must come from different responses (different `Date` headers). Otherwise one cached body would agree with itself.
   - Keep waiting as long as it takes. The only exception is a safety ceiling `T` (default 15 minutes), because a decision made that late is no longer the strategy's decision. Past `T` the boundary is skipped and logged.
-  - `D`, the 5-second retry and `T` are bot config. The default for `D` comes from the measurement in 2f.
+  - `D`, the 5-second retry and `T` are bot config. The default for `D` comes from the measurement in 2f′.
 - **Snapshots:** every raw response is appended as one JSON line `{fetched_at, path, query, status, header, body}` (`header` keeps `Date` and a few others) under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
 - **Decoding:** plain `encoding/json`. Unknown fields are allowed, because the API adds fields over time. Required fields are checked: a positive timestamp, and finite prices that are greater than 0. Market data is public, so error messages may quote values.
 
@@ -82,4 +82,4 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 1. **12H source:** build from 4h candles.
 2. **Price:** use the trade close.
 3. **Unsettled close:** wait, retrying every 5 seconds. The 15-minute ceiling `T` above is a safety bound.
-4. **Settle probe:** the agent runs it in the background on the user's Mac, which must stay awake at 04:00 and 16:00 UTC.
+4. **Settle probe:** the agent runs it in the background on the user's Mac, which must stay awake. The probe uses every 4h boundary, so it needs about a day (changed 2026-12-14; it was 04:00 and 16:00 UTC over 3 days).
