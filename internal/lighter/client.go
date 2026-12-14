@@ -36,6 +36,7 @@ const maxBody = 8 << 20
 type Client struct {
 	baseURL string
 	http    *http.Client
+	now     func() time.Time // time.Now, except in tests
 
 	mu       sync.Mutex
 	interval time.Duration
@@ -48,7 +49,7 @@ func New(baseURL string, httpClient *http.Client, interval time.Duration) *Clien
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 10 * time.Second}
 	}
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: httpClient, interval: interval}
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), http: httpClient, now: time.Now, interval: interval}
 }
 
 // APIError is a response that is not a success: an HTTP status other than
