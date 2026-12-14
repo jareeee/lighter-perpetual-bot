@@ -62,9 +62,11 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 	client := lighter.New(*baseURL, &http.Client{Transport: recorder, Timeout: 10 * time.Second}, lighter.DefaultInterval)
 	market, err := client.PerpMarketID(ctx, *symbol)
 	for lighter.Transient(err) {
-		fmt.Fprintf(stdout, "%v; trying again in %v\n", err, marketRetry)
+		// After a rate limit the client itself may wait longer.
+		fmt.Fprintf(stdout, "%v; trying again in %v or more\n", err, marketRetry)
 		if settle.WaitUntil(ctx, time.Now().Add(marketRetry)) != nil {
-			break // interrupted: err says what went wrong
+			fmt.Fprintln(stderr, "bot probe-settle: interrupted")
+			return 1
 		}
 		market, err = client.PerpMarketID(ctx, *symbol)
 	}

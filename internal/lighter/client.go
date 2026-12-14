@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -70,17 +71,25 @@ func (e *APIError) Error() string {
 
 // Transient reports whether err is a failure that the same request may not
 // have again a little later: no connection, a timeout, a rate limit or a
-// server error. A response that makes no sense is not transient.
+// server error. A response that makes no sense is not transient, nor is a
+// request that cannot work, such as one with a bad URL or certificate.
 func Transient(err error) bool {
 	if errors.Is(err, context.Canceled) {
 		return false // we gave up, not the server
 	}
 	var api *APIError
 	if errors.As(err, &api) {
-		return api.Status == http.StatusTooManyRequests || api.Status >= http.StatusInternalServerError
+		// The body's code can say so under HTTP 200. Lighter's own codes
+		// have 5 digits.
+		serverError := func(code int) bool {
+			return code == http.StatusTooManyRequests || code >= 500 && code <= 599
+		}
+		return serverError(api.Status) || serverError(api.Code)
 	}
-	var request *url.Error
-	return errors.As(err, &request) // no usable response at all
+	var timeout net.Error
+	var network *net.OpError
+	return errors.As(err, &timeout) && timeout.Timeout() || errors.As(err, &network) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) // cut off
 }
 
 // wait blocks until the rate limit allows a request, or ctx is done. A
