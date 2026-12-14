@@ -24,13 +24,13 @@ func fail(code, format string, args ...any) *InputError {
 	return &InputError{Code: code, Reason: fmt.Sprintf(format, args...)}
 }
 
-// checkInputs runs input checks 1 to 6 in contract order and returns the
+// CheckInputs runs input checks 1 to 6 in contract order and returns the
 // first violation. Check 7 needs the prediction, so Evaluate runs it.
 // Every candle is checked; candles are never re-sorted or de-duplicated.
 // Times are compared as wall-clock instants, so any time zone works; a
 // monotonic clock reading (from time.Now) is stripped so it cannot change
 // a comparison.
-func checkInputs(s strategy.Strategy, boundary time.Time, candles []Candle) error {
+func CheckInputs(s strategy.Strategy, boundary time.Time, candles []Candle) error {
 	b := boundary.Round(0).UTC()
 	if !slices.Contains(s.DecisionHoursUTC, b.Hour()) || b.Minute() != 0 || b.Second() != 0 || b.Nanosecond() != 0 {
 		return fail(CodeMisalignedBoundary, "boundary is not HH:00:00Z on a decision hour")

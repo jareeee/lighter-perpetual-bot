@@ -72,16 +72,16 @@ func TestCheckInputs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := checkInputs(s, tt.boundary, tt.candles)
+			err := CheckInputs(s, tt.boundary, tt.candles)
 			if tt.want == "" {
 				if err != nil {
-					t.Fatalf("checkInputs = %v, want nil", err)
+					t.Fatalf("CheckInputs = %v, want nil", err)
 				}
 				return
 			}
 			var ie *InputError
 			if !errors.As(err, &ie) || ie.Code != tt.want {
-				t.Errorf("checkInputs = %v, want code %s", err, tt.want)
+				t.Errorf("CheckInputs = %v, want code %s", err, tt.want)
 			}
 		})
 	}
@@ -93,7 +93,7 @@ func TestCheckInputsCandlesInAnotherTimeZone(t *testing.T) {
 	for i := range c {
 		c[i].OpenTime = c[i].OpenTime.In(zone)
 	}
-	if err := checkInputs(example(t), boundary, c); err != nil {
-		t.Errorf("checkInputs = %v, want nil: times compare as instants", err)
+	if err := CheckInputs(example(t), boundary, c); err != nil {
+		t.Errorf("CheckInputs = %v, want nil: times compare as instants", err)
 	}
 }

@@ -45,7 +45,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
   - Re-fetch every 5 seconds until two reads in a row agree on the close and last trade id of the 4h candle that ends at the boundary.
   - The two reads must come from different responses (different `Date` headers). Otherwise one cached body would agree with itself.
   - Keep waiting as long as it takes. The only exception is a safety ceiling `T` (default 15 minutes), because a decision made that late is no longer the strategy's decision. Past `T` the boundary is skipped and logged.
-  - `D`, the 5-second retry and `T` are bot config. `bot fetch` (2h) sets the defaults, and the one for `D` comes from the measurement in 2f′.
+  - `D`, the 5-second retry and `T` are bot config. `bot fetch` (2h) sets the defaults, and the one for `D` comes from the measurement in 2f′. Until that is done, `--delay` is required.
 - **Snapshots:** every raw response is appended as one JSON line `{fetched_at, path, query, status, header, body}` (`header` keeps `Date` and a few others) under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
 - **Decoding:** plain `encoding/json`. Unknown fields are allowed, because the API adds fields over time. Required fields are checked: a positive timestamp, and finite prices that are greater than 0. Market data is public, so error messages may quote values.
 
@@ -63,13 +63,14 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 | 2f′ | `feat/settle-probe` | `bot probe-settle`: read the candle every few seconds after it ends, record every response, and report when it stopped changing | 2f, 2e |
 | - | (measurement) | Run the probe over at least 6 boundaries and write the results into this plan. Any 4h boundary will do, since the candle measured is a 4h one, so this takes about a day | 2f′ |
 | 2g | `feat/settle-rule` | The settle rule (`settle.Rule`). Its delay has no default yet | 2f′ |
-| 2h | `feat/fetch-cli` | `bot fetch`: market lookup, settled candles, 12H build, snapshot, input checks of the evaluator; prints counts and times only, no prediction or direction | 2g, measurement |
+| 2h | `feat/fetch-cli` | `bot fetch`: market lookup, settled candles, 12H build, snapshot, input checks of the evaluator; prints counts and times only, no prediction or direction. It takes the newest boundary, or the next one with `--wait` | 2g |
+| 2h′ | `feat/fetch-delay` | The measured default for `--delay`, and the results in this plan | 2h, measurement |
 
 ## Verify
 
 - Every PR: `go test -race ./...`, tests on dummy responses served by `httptest`, CI green on amd64 and arm64.
 - 2c: hand cases cover a full window, a missing 4h candle, start hours 16 and 4, and a window that crosses midnight.
-- 2h, local only: `bot fetch --strategy "$STRATEGY_PATH"` on live data passes all input checks (exit 0). Only its summary line is shared.
+- 2h, local only: `bot fetch --strategy "$STRATEGY_PATH" --delay 5s` on live data passes all input checks (exit 0). Only its summary line is shared.
 
 ## Done when
 
