@@ -46,7 +46,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
   - The two reads must come from different responses (different `Date` headers). Otherwise one cached body would agree with itself.
   - Keep waiting as long as it takes. The only exception is a safety ceiling `T` (default 15 minutes), because a decision made that late is no longer the strategy's decision. Past `T` the boundary is skipped and logged.
   - `D`, the 5-second retry and `T` are bot config. The default for `D` comes from the measurement in 2f.
-- **Snapshots:** every raw response is appended as one JSON line `{fetched_at, date, path, query, status, body}` under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
+- **Snapshots:** every raw response is appended as one JSON line `{fetched_at, path, query, status, header, body}` (`header` keeps `Date` and a few others) under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
 - **Decoding:** plain `encoding/json`. Unknown fields are allowed, because the API adds fields over time. Required fields are checked: a positive timestamp, and finite prices that are greater than 0. Market data is public, so error messages may quote values.
 
 ## PR sequence
