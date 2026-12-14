@@ -3,6 +3,7 @@ package settle
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -22,6 +23,7 @@ func TestRule(t *testing.T) {
 		c     lighter.Candle
 		err   error
 		stale bool          // the response was produced when the one before was
+		ahead time.Duration // how far the server's clock is ahead
 		takes time.Duration // how long the read takes, or the computer sleeps
 	}
 	tests := []struct {
@@ -43,7 +45,9 @@ func TestRule(t *testing.T) {
 		{"candle goes away", 0, []reply{{c: final}, {err: lighter.ErrNoCandle}, {c: final}}, final, 17 * time.Second, nil},
 		{"started late", 30 * time.Second, []reply{{c: final}}, final, 35 * time.Second, nil},
 		{"started after the limit", 61 * time.Second, []reply{{c: final}}, lighter.Candle{}, 61 * time.Second, ErrNotSettled},
-		{"only failures", 0, []reply{{err: fail}}, lighter.Candle{}, 57 * time.Second, fail},
+		{"one server's clock is ahead", 0, []reply{{c: final, ahead: time.Hour}, {c: final}}, final, 12 * time.Second, nil},
+		{"slow reads do not add to the retry time", 0, []reply{{c: final, takes: 3 * time.Second}}, final, 10 * time.Second, nil},
+		{"only failures", 0, []reply{{err: fail}}, lighter.Candle{}, 57 * time.Second, ErrNotSettled},
 		{"asleep past the limit", 0, []reply{{c: final}, {c: final, takes: time.Hour}}, lighter.Candle{}, time.Hour + 7*time.Second, ErrNotSettled},
 	}
 	for _, tt := range tests {
@@ -58,11 +62,11 @@ func TestRule(t *testing.T) {
 					n++
 					time.Sleep(r.takes)
 					if !r.stale {
-						produced = now()
+						produced = now().Add(r.ahead)
 					}
 					return r.c, produced, r.err
 				}, boundary)
-				if got != tt.want || !errors.Is(err, tt.err) || (tt.err != nil) != errors.Is(err, ErrNotSettled) {
+				if got != tt.want || !errors.Is(err, tt.err) {
 					t.Errorf("Candle = %+v, %v; want %+v, %v", got, err, tt.want, tt.err)
 				}
 				if after := now().Sub(boundary); after != tt.after {
@@ -77,10 +81,13 @@ func TestRuleNeverSettles(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		id := int64(0)
 		_, err := rule.Candle(t.Context(), func(context.Context, time.Time) (lighter.Candle, time.Time, error) {
-			id++
+			if id++; id == 1 {
+				return lighter.Candle{}, time.Time{}, lighter.ErrNoCandle
+			}
 			return candle(110, id), now(), nil
 		}, now())
-		if !errors.Is(err, ErrNotSettled) || id != 12 {
+		// The first read failed, but that is not why it did not settle.
+		if !errors.Is(err, ErrNotSettled) || id != 12 || strings.Contains(err.Error(), "failed") {
 			t.Errorf("error = %v after %d reads, want ErrNotSettled after 12", err, id)
 		}
 	})
@@ -93,8 +100,13 @@ func TestRuleCutsOffLongRead(t *testing.T) {
 			<-ctx.Done()
 			return lighter.Candle{}, time.Time{}, ctx.Err()
 		}, boundary)
-		if !errors.Is(err, ErrNotSettled) || now().Sub(boundary) > rule.Limit+rule.Retry {
+		if !errors.Is(err, ErrNotSettled) || now().Sub(boundary) != rule.Limit {
 			t.Errorf("error = %v after %v, want ErrNotSettled at the limit", err, now().Sub(boundary))
+		}
+		// Our ctx is alive, so a caller must not take this for its own
+		// deadline. The text still says what happened.
+		if errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "the last read failed") {
+			t.Errorf("error = %v, want the failure in the text only", err)
 		}
 	})
 }
@@ -117,7 +129,7 @@ func TestRuleValidate(t *testing.T) {
 		{},
 		{Delay: -1, Retry: time.Second, Limit: time.Minute},
 		{Delay: time.Second, Limit: time.Minute},
-		{Delay: time.Second, Retry: time.Second, Limit: time.Second}, // no time for a second read
+		{Delay: time.Second, Retry: time.Second, Limit: 2 * time.Second}, // no time for a second read
 	} {
 		if _, err := r.Candle(context.Background(), nil, time.Now()); err == nil || errors.Is(err, ErrNotSettled) {
 			t.Errorf("rule %+v: error = %v, want it rejected", r, err)
