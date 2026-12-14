@@ -20,6 +20,10 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
   - Fields are `t o h l c v V i`, where `i` is the last trade id.
   - At most **500 candles** come back per call (the newest in the range), so longer ranges are paged.
   - The candle still in progress is included.
+  - `end_timestamp` is exclusive, and `start_timestamp` is rounded up to the candle grid (checked 2026-12-14). A `count_back` above 0 reaches back before the start, so the client sends 0.
+- **Responses are cached for about 10 seconds** by the CDN (checked 2026-12-14).
+  - The cache ignores `start_timestamp` and unknown query parameters. Two requests with the same end can get the same body, even if they ask for different ranges.
+  - The `Date` header keeps the time Lighter produced the body, also on a cache hit. The client uses it, not the local clock, to decide whether a candle had closed.
 - **The 12h grid is 00:00/12:00 UTC.** The contract needs candles that open at 16:00 and 04:00, so Lighter's own 12h candles fail `misaligned_end`.
   - The **4h** grid includes 04:00 and 16:00.
   - On the sample checked, 4h, 1h and 12h closes agree where their ends coincide. For example, the 4h candle opening 20:00 closed at the same price as the 12h candle opening 12:00.
@@ -36,6 +40,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 - **Settle rule:**
   - Fetch at `boundary + D`.
   - Re-fetch every 5 seconds until two reads in a row agree on the close and last trade id of the 4h candle that ends at the boundary.
+  - The two reads must come from different responses (different `Date` headers). Otherwise one cached body would agree with itself.
   - Keep waiting as long as it takes. The only exception is a safety ceiling `T` (default 15 minutes), because a decision made that late is no longer the strategy's decision. Past `T` the boundary is skipped and logged.
   - `D`, the 5-second retry and `T` are bot config. The default for `D` comes from the measurement in 2f.
 - **Snapshots:** every raw response is appended as one JSON line `{fetched_at, path, query, status, body}` under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.

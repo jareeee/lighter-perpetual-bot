@@ -2,6 +2,7 @@ package lighter
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -36,8 +37,10 @@ type Candle struct {
 }
 
 // Candles returns the closed candles that lie entirely in [start, end),
-// oldest first. A candle still in progress is left out, judged by the local
-// clock. Missing candles are not filled in: the caller checks for gaps.
+// oldest first. A candle that was still in progress when Lighter produced
+// the response is left out, even if it has closed since: its close was not
+// final, and a cached response can be several seconds old. Missing candles
+// are not filled in: the caller checks for gaps.
 func (c *Client) Candles(ctx context.Context, marketID int, res Resolution, start, end time.Time) ([]Candle, error) {
 	if res.dur <= 0 {
 		return nil, errors.New("lighter: candles: no resolution given")
@@ -45,16 +48,20 @@ func (c *Client) Candles(ctx context.Context, marketID int, res Resolution, star
 	if !start.Before(end) {
 		return nil, errors.New("lighter: candles: start must be before end")
 	}
-	closedBy := end
-	if now := c.now(); now.Before(end) {
-		closedBy = now
+	// Align the range inwards to the candle grid. The API rounds start up
+	// itself, and answers 400 if that leaves an empty range.
+	end = end.Truncate(res.dur)
+	if aligned := start.Truncate(res.dur); aligned.Before(start) {
+		start = aligned.Add(res.dur)
 	}
 
-	// A call returns at most 500 candles, the newest in the range, so page
-	// backwards from end.
+	// A page can stop short of start: a call returns at most 500 candles,
+	// the newest in the range, and the CDN ignores start, so it can serve
+	// the response to an earlier, shorter request. Page backwards until
+	// start is reached or there is nothing older.
 	var out []Candle
 	for pageEnd := end; start.Before(pageEnd); {
-		page, err := c.candlePage(ctx, marketID, res, start, pageEnd)
+		page, generatedAt, err := c.candlePage(ctx, marketID, res, start, pageEnd)
 		if err != nil {
 			return nil, err
 		}
@@ -62,8 +69,8 @@ func (c *Client) Candles(ctx context.Context, marketID int, res Resolution, star
 			break
 		}
 		for _, k := range slices.Backward(page) {
-			// The API rounds start down to the candle grid.
-			if !k.OpenTime.Before(start) && !k.OpenTime.Add(res.dur).After(closedBy) {
+			// A cached response can also reach back before start.
+			if !k.OpenTime.Before(start) && !k.OpenTime.Add(res.dur).After(generatedAt) {
 				out = append(out, k)
 			}
 		}
@@ -74,7 +81,9 @@ func (c *Client) Candles(ctx context.Context, marketID int, res Resolution, star
 }
 
 // wireCandle is a candle as the API sends it. Pointers tell a missing field
-// from a zero.
+// from a zero. The API's spec also lists raw prices O, H, L and C, which it
+// does not send today. They are declared because encoding/json would
+// otherwise match them to o, h, l and c and overwrite those.
 type wireCandle struct {
 	T      *int64   `json:"t"` // open time, milliseconds
 	Open   *float64 `json:"o"`
@@ -84,11 +93,17 @@ type wireCandle struct {
 	Base   *float64 `json:"v"`
 	Quote  *float64 `json:"V"`
 	LastID *int64   `json:"i"`
+
+	OpenRaw  json.RawMessage `json:"O"`
+	HighRaw  json.RawMessage `json:"H"`
+	LowRaw   json.RawMessage `json:"L"`
+	CloseRaw json.RawMessage `json:"C"`
 }
 
-// candlePage makes one request. The result is strictly ascending and every
-// candle opens before end, so paging always moves back.
-func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, start, end time.Time) ([]Candle, error) {
+// candlePage makes one request and returns its candles and when Lighter
+// produced them. The candles are strictly ascending and open before end, so
+// paging always moves back.
+func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, start, end time.Time) ([]Candle, time.Time, error) {
 	query := url.Values{
 		"market_id":       {strconv.Itoa(marketID)},
 		"resolution":      {res.name},
@@ -101,27 +116,31 @@ func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, s
 		Resolution string       `json:"r"`
 		Candles    []wireCandle `json:"c"`
 	}
-	if _, err := c.get(ctx, "/candles", query, &resp); err != nil {
-		return nil, err
+	raw, err := c.get(ctx, "/candles", query, &resp)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if raw.generatedAt.IsZero() {
+		return nil, time.Time{}, errors.New("lighter: candles: the response has no valid Date header")
 	}
 	if resp.Resolution != res.name {
-		return nil, fmt.Errorf("lighter: asked for %s candles, got %q", res.name, resp.Resolution)
+		return nil, time.Time{}, fmt.Errorf("lighter: asked for %s candles, got %q", res.name, resp.Resolution)
 	}
 	out := make([]Candle, 0, len(resp.Candles))
 	for i, w := range resp.Candles {
 		k, err := w.candle(res)
 		if err != nil {
-			return nil, fmt.Errorf("lighter: candle %d: %w", i, err)
+			return nil, time.Time{}, fmt.Errorf("lighter: candle %d: %w", i, err)
 		}
 		if !k.OpenTime.Before(end) {
-			return nil, fmt.Errorf("lighter: candle %d opens at or after the requested end", i)
+			return nil, time.Time{}, fmt.Errorf("lighter: candle %d opens at or after the requested end", i)
 		}
 		if i > 0 && !out[i-1].OpenTime.Before(k.OpenTime) {
-			return nil, fmt.Errorf("lighter: candle %d does not open after candle %d", i, i-1)
+			return nil, time.Time{}, fmt.Errorf("lighter: candle %d does not open after candle %d", i, i-1)
 		}
 		out = append(out, k)
 	}
-	return out, nil
+	return out, raw.generatedAt, nil
 }
 
 // candle checks one wire candle and converts it.

@@ -10,16 +10,17 @@ import (
 	"time"
 )
 
-var day = time.Date(2030, 1, 10, 0, 0, 0, 0, time.UTC)
+var day = time.Date(2025, 1, 10, 0, 0, 0, 0, time.UTC)
 
 const h4 = 4 * time.Hour
 
 // fakeCandles serves dummy 4h candles the way the live API does: start is
-// rounded down to the grid, end is exclusive, and only the newest limit
-// candles of the range come back. It has no candles before first.
-func fakeCandles(t *testing.T, first time.Time, limit int, requests *int) *Client {
+// rounded up to the grid, an empty range is an error, end is exclusive, and
+// only the newest limit candles of the range come back. It has no candles
+// before first, and dates its responses generated.
+func fakeCandles(t *testing.T, first, generated time.Time, limit int, requests *int) *Client {
 	t.Helper()
-	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+	return serve(t, func(w http.ResponseWriter, r *http.Request) {
 		*requests++
 		q := r.URL.Query()
 		if r.URL.Path != "/api/v1/candles" || q.Get("market_id") != "7" || q.Get("resolution") != "4h" || q.Get("count_back") != "0" {
@@ -28,16 +29,21 @@ func fakeCandles(t *testing.T, first time.Time, limit int, requests *int) *Clien
 		start, _ := strconv.ParseInt(q.Get("start_timestamp"), 10, 64)
 		end, _ := strconv.ParseInt(q.Get("end_timestamp"), 10, 64)
 		step := h4.Milliseconds()
+		if start = (start + step - 1) / step * step; start >= end {
+			http.Error(w, `{"code": 22400, "message": "invalid timestamps"}`, http.StatusBadRequest)
+			return
+		}
 		var rows []string
-		for ts := max(start-start%step, first.UnixMilli()); ts < end; ts += step {
+		for ts := max(start, first.UnixMilli()); ts < end; ts += step {
 			rows = append(rows, row(ts))
 		}
 		rows = rows[max(0, len(rows)-limit):]
+		w.Header().Set("Date", generated.Format(http.TimeFormat))
 		_, _ = fmt.Fprintf(w, `{"code": 200, "r": "4h", "c": [%s]}`, strings.Join(rows, ","))
 	})
-	c.now = func() time.Time { return day.AddDate(1, 0, 0) }
-	return c
 }
+
+var later = day.AddDate(1, 0, 0)
 
 func row(ms int64) string {
 	return fmt.Sprintf(`{"t": %d, "o": 100, "h": 120, "l": 90, "c": 110, "v": 2, "V": 220, "i": 5}`, ms)
@@ -49,7 +55,7 @@ func TestCandles(t *testing.T) {
 		name         string
 		first        time.Time // the market's first candle
 		start, end   time.Time
-		now          time.Time
+		generated    time.Time // when the server produced its responses
 		wantFirst    time.Time
 		want         int
 		wantRequests int
@@ -57,6 +63,8 @@ func TestCandles(t *testing.T) {
 		{"one page", long, day, day.Add(3 * h4), time.Time{}, day, 3, 1},
 		{"several pages", long, day, day.Add(12 * h4), time.Time{}, day, 12, 3},
 		{"start between candles", long, day.Add(time.Hour), day.Add(3 * h4), time.Time{}, day.Add(h4), 2, 1},
+		{"several pages, start between candles", long, day.Add(time.Hour), day.Add(12 * h4), time.Time{}, day.Add(h4), 11, 3},
+		{"no whole candle fits", long, day.Add(time.Hour), day.Add(h4 + time.Hour), time.Time{}, time.Time{}, 0, 0},
 		{"end between candles", long, day, day.Add(2*h4 + time.Hour), time.Time{}, day, 2, 1},
 		{"last candle in progress", long, day, day.Add(3 * h4), day.Add(3*h4 - time.Second), day, 2, 1},
 		{"last candle just closed", long, day, day.Add(3 * h4), day.Add(3 * h4), day, 3, 1},
@@ -66,10 +74,10 @@ func TestCandles(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			requests := 0
-			c := fakeCandles(t, tt.first, 5, &requests)
-			if !tt.now.IsZero() {
-				c.now = func() time.Time { return tt.now }
+			if tt.generated.IsZero() {
+				tt.generated = later
 			}
+			c := fakeCandles(t, tt.first, tt.generated, 5, &requests)
 			got, err := c.Candles(context.Background(), 7, Resolution4h, tt.start, tt.end)
 			if err != nil {
 				t.Fatal(err)
@@ -88,9 +96,59 @@ func TestCandles(t *testing.T) {
 
 func TestCandleFields(t *testing.T) {
 	requests := 0
-	got, err := fakeCandles(t, day, 5, &requests).Candles(context.Background(), 7, Resolution4h, day, day.Add(h4))
+	got, err := fakeCandles(t, day, later, 5, &requests).Candles(context.Background(), 7, Resolution4h, day, day.Add(h4))
 	want := Candle{OpenTime: day, Open: 100, High: 120, Low: 90, Close: 110, BaseVolume: 2, QuoteVolume: 220, LastTradeID: 5}
 	if err != nil || len(got) != 1 || got[0] != want {
+		t.Errorf("Candles = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// The CDN ignores start, so it can answer with the cached response to an
+// earlier request that had the same end.
+func TestCandlesWithCachedResponses(t *testing.T) {
+	ms := func(i int) int64 { return day.Add(time.Duration(i) * h4).UnixMilli() }
+	tests := []struct{ name, newest string }{
+		{"cached response is shorter", row(ms(2))},
+		{"cached response is longer", row(ms(-1)) + "," + row(ms(0)) + "," + row(ms(1)) + "," + row(ms(2))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+				rows := tt.newest
+				if r.URL.Query().Get("end_timestamp") != strconv.FormatInt(ms(3), 10) {
+					rows = row(ms(0)) + "," + row(ms(1))
+				}
+				_, _ = fmt.Fprintf(w, `{"code": 200, "r": "4h", "c": [%s]}`, rows)
+			})
+			got, err := c.Candles(context.Background(), 7, Resolution4h, day, day.Add(3*h4))
+			if err != nil || len(got) != 3 || !got[0].OpenTime.Equal(day) {
+				t.Errorf("Candles = %+v, %v; want the 3 candles from %v", got, err, day)
+			}
+		})
+	}
+}
+
+func TestCandlesNeedsDate(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header()["Date"] = nil
+		_, _ = fmt.Fprintf(w, `{"code": 200, "r": "4h", "c": [%s]}`, row(day.UnixMilli()))
+	})
+	_, err := c.Candles(context.Background(), 7, Resolution4h, day, day.Add(h4))
+	if err == nil || !strings.Contains(err.Error(), "no valid Date header") {
+		t.Errorf("error = %v, want one about the Date header", err)
+	}
+}
+
+func TestCandlesIgnoresRawPrices(t *testing.T) {
+	requests := 0
+	want, _ := fakeCandles(t, day, later, 5, &requests).Candles(context.Background(), 7, Resolution4h, day, day.Add(h4))
+	raw := strings.Replace(row(day.UnixMilli()), `"i": 5`, `"i": 5, "O": 101, "H": 119, "L": 91, "C": 111`, 1)
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Date", later.Format(http.TimeFormat))
+		_, _ = fmt.Fprintf(w, `{"code": 200, "r": "4h", "c": [%s]}`, raw)
+	})
+	got, err := c.Candles(context.Background(), 7, Resolution4h, day, day.Add(h4))
+	if err != nil || len(got) != 1 || len(want) != 1 || got[0] != want[0] {
 		t.Errorf("Candles = %+v, %v; want %+v", got, err, want)
 	}
 }
