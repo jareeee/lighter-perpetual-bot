@@ -14,6 +14,9 @@ Commands:
           bot verify [--strategy FILE] [--fixture FILE] [--invalid-fixture FILE] [--show-values]
           --strategy defaults to $STRATEGY_PATH. --show-values prints the
           (secret) values of failing cases.
+  probe-settle
+          Measure how long Lighter's 4h candle keeps changing after it ends.
+          bot probe-settle [--boundaries 6] [--snapshots data/snapshots]
   help    Show this help.
 `
 
@@ -22,7 +25,7 @@ func main() {
 }
 
 // run dispatches a subcommand and returns the process exit code:
-// 0 on success, 1 on a failed check, 2 on a usage, I/O, fixture or hash
+// 0 on success, 1 on a failed check or run, 2 on a usage, I/O, fixture or hash
 // error.
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -32,6 +35,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "verify":
 		return verify(args[1:], stdout, stderr)
+	case "probe-settle":
+		return probeSettle(args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
