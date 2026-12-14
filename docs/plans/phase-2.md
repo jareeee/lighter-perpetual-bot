@@ -35,7 +35,8 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 
 - **12H candles are built from 4h candles.**
   - Each 12H candle is three consecutive 4h candles starting at the strategy's `candle_start_hour_utc` or 12 hours later: open of the first, max high, min low, close of the last, summed volumes.
-  - A window with a missing 4h candle produces no 12H candle. The evaluator then reports `gap`, and nothing is filled in.
+  - A window with a missing 4h candle produces no 12H candle. Nothing is filled in. The evaluator then reports `gap`, `misaligned_end` (if the newest window is missing) or `insufficient_history`.
+  - Only start hours that are multiples of 4 can be built from 4h candles, though the contract allows any hour. `bot fetch` checks this at startup.
 - **The close is the trade close** (`c`), as in the Bitget data the model was trained on. The mark price is recorded but not used for features.
 - **Settle rule:**
   - Fetch at `boundary + D`.

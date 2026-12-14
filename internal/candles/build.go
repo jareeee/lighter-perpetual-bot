@@ -17,11 +17,15 @@ const sourceInterval = 4 * time.Hour
 const perWindow = int(evaluate.Interval / sourceInterval)
 
 // Build12H builds 12H candles that open at startHour UTC and 12 hours
-// later, oldest first. source is closed 4h candles, oldest first.
+// later, oldest first. source is closed 4h candles, oldest first. Only
+// start hours that are multiples of 4 can be built, though the contract
+// allows any hour.
 //
 // Only complete windows produce a candle. A window with a source candle
-// missing is left out, never filled in: the evaluator then reports a gap.
-// That also drops the partial windows at either end of source.
+// missing is left out, never filled in, and so are the partial windows at
+// either end of source. The evaluator then reports a gap, or
+// misaligned_end if the newest window is missing, or insufficient_history
+// if too few are left.
 func Build12H(source []lighter.Candle, startHour int) ([]lighter.Candle, error) {
 	if startHour < 0 || startHour > 23 {
 		return nil, fmt.Errorf("candles: start hour %d is not in 0..23", startHour)
