@@ -1,11 +1,11 @@
 package snapshot
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
 )
 
@@ -21,6 +21,10 @@ type Replayer struct {
 
 // NewReplayer replays snapshots. Requests with the same path and query get
 // the recorded responses in order, each of them once.
+//
+// A file can hold several boundaries, and a request such as the market list
+// looks the same at each of them. To replay one boundary, pass only its
+// snapshots, chosen by FetchedAt.
 func NewReplayer(snapshots []Snapshot) *Replayer {
 	r := &Replayer{left: make(map[string][]Snapshot)}
 	for _, s := range snapshots {
@@ -43,8 +47,12 @@ func (r *Replayer) RoundTrip(req *http.Request) (*http.Response, error) {
 	r.left[key] = r.left[key][1:]
 
 	header := http.Header{}
-	if s.Date != "" {
-		header.Set("Date", s.Date)
+	for name, v := range s.Header {
+		header.Set(name, v)
+	}
+	body := []byte(s.Body)
+	if s.RawBody != nil {
+		body = s.RawBody
 	}
 	return &http.Response{
 		Status:        fmt.Sprintf("%d %s", s.Status, http.StatusText(s.Status)),
@@ -53,8 +61,8 @@ func (r *Replayer) RoundTrip(req *http.Request) (*http.Response, error) {
 		ProtoMajor:    1,
 		ProtoMinor:    1,
 		Header:        header,
-		Body:          io.NopCloser(strings.NewReader(s.Body)),
-		ContentLength: int64(len(s.Body)),
+		Body:          io.NopCloser(bytes.NewReader(body)),
+		ContentLength: int64(len(body)),
 		Request:       req,
 	}, nil
 }

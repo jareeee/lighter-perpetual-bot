@@ -61,7 +61,7 @@ func TestRecordThenReplay(t *testing.T) {
 	if err != nil || len(snaps) != 2 {
 		t.Fatalf("Read = %d snapshots, %v; want 2", len(snaps), err)
 	}
-	if s := snaps[0]; s.Path != "/api/v1/candles" || s.Status != 200 || s.Date != "Fri, 10 Jan 2025 04:00:00 GMT" || !s.FetchedAt.Equal(day.Add(5*time.Hour)) {
+	if s := snaps[0]; s.Path != "/api/v1/candles" || s.Status != 200 || s.Header["Date"] != "Fri, 10 Jan 2025 04:00:00 GMT" || !s.FetchedAt.Equal(day.Add(5*time.Hour)) {
 		t.Errorf("snapshot = %+v", s)
 	}
 	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
@@ -80,9 +80,16 @@ func TestRecordThenReplay(t *testing.T) {
 	}
 }
 
-func TestReplayKeepsStatusAndBody(t *testing.T) {
-	body := "<h1>  bad & \"gateway\"</h1>\n"
+func TestReplayKeepsResponse(t *testing.T) {
+	for _, body := range []string{"<h1>bad & \"gateway\"</h1>\n", "not UTF-8: \xff\xe9", ""} {
+		testReplayKeepsResponse(t, body)
+	}
+}
+
+func testReplayKeepsResponse(t *testing.T, body string) {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "2")
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = io.WriteString(w, body)
 	}))
@@ -99,8 +106,8 @@ func TestReplayKeepsStatusAndBody(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = resp.Body.Close() }()
-		if got, _ := io.ReadAll(resp.Body); resp.StatusCode != 502 || string(got) != body {
-			t.Errorf("response = %d %q, want 502 %q", resp.StatusCode, got, body)
+		if got, _ := io.ReadAll(resp.Body); resp.StatusCode != 502 || string(got) != body || resp.Header.Get("Retry-After") != "2" {
+			t.Errorf("response = %d %v %q, want 502 %q", resp.StatusCode, resp.Header, got, body)
 		}
 	}
 	get(rec)
@@ -129,12 +136,31 @@ func TestRecorderFailsIfItCannotWrite(t *testing.T) {
 	}
 }
 
-func TestReadReportsBrokenEntry(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "x.jsonl")
-	if err := os.WriteFile(file, []byte("{\"status\": 200}\n{\"status\": 2"), 0o600); err != nil {
+// A crash in the middle of a write must cost one snapshot, not the day.
+func TestPartialLineCostsOneSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := NewRecorder(dir, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Read(file); err == nil || !strings.Contains(err.Error(), "entry 2") {
-		t.Errorf("error = %v, want one for entry 2", err)
+	rec.now = func() time.Time { return day }
+	srv := candleServer(t)
+	file := filepath.Join(dir, "2025-01-10.jsonl")
+	if _, err := fetch(t, srv.URL, rec); err != nil {
+		t.Fatal(err)
+	}
+	whole, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(whole, whole[:20]...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fetch(t, srv.URL, rec); err != nil {
+		t.Fatal(err)
+	}
+	snaps, err := Read(file)
+	if len(snaps) != 2 || err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("Read = %d snapshots, %v; want 2 and an error for line 2", len(snaps), err)
 	}
 }
