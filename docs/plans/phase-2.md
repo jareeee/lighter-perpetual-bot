@@ -43,7 +43,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
   - The two reads must come from different responses (different `Date` headers). Otherwise one cached body would agree with itself.
   - Keep waiting as long as it takes. The only exception is a safety ceiling `T` (default 15 minutes), because a decision made that late is no longer the strategy's decision. Past `T` the boundary is skipped and logged.
   - `D`, the 5-second retry and `T` are bot config. The default for `D` comes from the measurement in 2f.
-- **Snapshots:** every raw response is appended as one JSON line `{fetched_at, path, query, status, body}` under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
+- **Snapshots:** every raw response is appended as one JSON line `{fetched_at, date, path, query, status, body}` under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
 - **Decoding:** plain `encoding/json`. Unknown fields are allowed, because the API adds fields over time. Required fields are checked: a positive timestamp, and finite prices that are greater than 0. Market data is public, so error messages may quote values.
 
 ## PR sequence
@@ -55,7 +55,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 | 2c | `feat/candles-12h` | Build 12H candles from 4h for a strategy start hour, complete windows only | 2b |
 | 2d | `feat/lighter-funding-mark` | `Fundings` (second timestamps) and mark and index price | 2a |
 | 2e | `feat/snapshots` | Record raw responses as JSONL; a replay transport for the client | 2a |
-| 2f | `feat/settle-probe` | `bot probe-settle`: poll around a boundary and record every read; a report of when the boundary candle stopped changing | 2b, 2e |
+| 2f | `feat/settle-probe` | `Candles` also returns when the response was produced (its `Date`); `bot probe-settle`: poll around a boundary and record every read; a report of when the boundary candle stopped changing | 2b, 2e |
 | - | (measurement) | Run the probe over at least 6 boundaries (3 days) and write the results into this plan | 2f |
 | 2g | `feat/settled-fetch` | The settle rule, with defaults taken from the measurement | 2c, measurement |
 | 2h | `feat/fetch-cli` | `bot fetch`: market lookup, settled candles, 12H build, snapshot, input checks of the evaluator; prints counts and times only, no prediction or direction | 2g |

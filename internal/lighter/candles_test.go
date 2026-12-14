@@ -69,7 +69,8 @@ func TestCandles(t *testing.T) {
 		{"last candle in progress", long, day, day.Add(3 * h4), day.Add(3*h4 - time.Second), day, 2, 1},
 		{"last candle just closed", long, day, day.Add(3 * h4), day.Add(3 * h4), day, 3, 1},
 		{"history starts later", day.Add(h4), day, day.Add(3 * h4), time.Time{}, day.Add(h4), 2, 2},
-		{"no candles", day.Add(9 * h4), day, day.Add(3 * h4), time.Time{}, time.Time{}, 0, 1},
+		{"history starts much later", day.Add(9 * h4), day, day.Add(12 * h4), time.Time{}, day.Add(9 * h4), 3, 3},
+		{"no candles", day.Add(9 * h4), day, day.Add(3 * h4), time.Time{}, time.Time{}, 0, 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,9 +108,14 @@ func TestCandleFields(t *testing.T) {
 // earlier request that had the same end.
 func TestCandlesWithCachedResponses(t *testing.T) {
 	ms := func(i int) int64 { return day.Add(time.Duration(i) * h4).UnixMilli() }
-	tests := []struct{ name, newest string }{
-		{"cached response is shorter", row(ms(2))},
-		{"cached response is longer", row(ms(-1)) + "," + row(ms(0)) + "," + row(ms(1)) + "," + row(ms(2))},
+	tests := []struct {
+		name, newest string
+		want         int
+	}{
+		{"cached response is shorter", row(ms(2)), 3},
+		{"cached response is longer", row(ms(-1)) + "," + row(ms(0)) + "," + row(ms(1)) + "," + row(ms(2)), 3},
+		// The newest candle is missing, the older ones must not be.
+		{"cached response is empty", "", 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -121,10 +127,32 @@ func TestCandlesWithCachedResponses(t *testing.T) {
 				_, _ = fmt.Fprintf(w, `{"code": 200, "r": "4h", "c": [%s]}`, rows)
 			})
 			got, err := c.Candles(context.Background(), 7, Resolution4h, day, day.Add(3*h4))
-			if err != nil || len(got) != 3 || !got[0].OpenTime.Equal(day) {
-				t.Errorf("Candles = %+v, %v; want the 3 candles from %v", got, err, day)
+			if err != nil || len(got) != tt.want || !got[0].OpenTime.Equal(day) {
+				t.Errorf("Candles = %+v, %v; want the %d candles from %v", got, err, tt.want, day)
 			}
 		})
+	}
+}
+
+func TestCandlesNeedsCandleList(t *testing.T) {
+	for _, body := range []string{`{"code": 200, "r": "4h"}`, `{"code": 200, "r": "4h", "c": null}`} {
+		_, err := serve(t, reply(200, body)).Candles(context.Background(), 7, Resolution4h, day, day.Add(h4))
+		if err == nil || !strings.Contains(err.Error(), "no candle list") {
+			t.Errorf("body %s: error = %v, want one about the candle list", body, err)
+		}
+	}
+}
+
+// A candle that has just opened may have no valid prices yet. It is left out
+// anyway, so it must not fail the call.
+func TestCandlesSkipsUnwantedBeforeValidating(t *testing.T) {
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Date", day.Add(h4+time.Second).Format(http.TimeFormat))
+		_, _ = fmt.Fprintf(w, `{"code": 200, "r": "4h", "c": [%s, {"t": %d, "o": 0}]}`, row(day.UnixMilli()), day.Add(h4).UnixMilli())
+	})
+	got, err := c.Candles(context.Background(), 7, Resolution4h, day, day.Add(2*h4))
+	if err != nil || len(got) != 1 {
+		t.Errorf("Candles = %+v, %v; want only the closed candle", got, err)
 	}
 }
 

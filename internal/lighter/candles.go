@@ -58,23 +58,28 @@ func (c *Client) Candles(ctx context.Context, marketID int, res Resolution, star
 	// A page can stop short of start: a call returns at most 500 candles,
 	// the newest in the range, and the CDN ignores start, so it can serve
 	// the response to an earlier, shorter request. Page backwards until
-	// start is reached or there is nothing older.
+	// start is reached or there is nothing older. One empty page is no
+	// proof of that, since it can be such a cached response too: step one
+	// candle back, which the cache sees as another request, and ask again.
 	var out []Candle
+	wasEmpty := false
 	for pageEnd := end; start.Before(pageEnd); {
-		page, generatedAt, err := c.candlePage(ctx, marketID, res, start, pageEnd)
+		closed, oldest, err := c.candlePage(ctx, marketID, res, start, pageEnd)
 		if err != nil {
 			return nil, err
 		}
-		if len(page) == 0 {
+		empty := oldest.IsZero()
+		if empty && wasEmpty {
 			break
 		}
-		for _, k := range slices.Backward(page) {
-			// A cached response can also reach back before start.
-			if !k.OpenTime.Before(start) && !k.OpenTime.Add(res.dur).After(generatedAt) {
-				out = append(out, k)
-			}
+		wasEmpty = empty
+		if empty {
+			pageEnd = pageEnd.Add(-res.dur)
+			continue
 		}
-		pageEnd = page[0].OpenTime
+		slices.Reverse(closed)
+		out = append(out, closed...)
+		pageEnd = oldest
 	}
 	slices.Reverse(out)
 	return out, nil
@@ -100,10 +105,11 @@ type wireCandle struct {
 	CloseRaw json.RawMessage `json:"C"`
 }
 
-// candlePage makes one request and returns its candles and when Lighter
-// produced them. The candles are strictly ascending and open before end, so
-// paging always moves back.
-func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, start, end time.Time) ([]Candle, time.Time, error) {
+// candlePage makes one request. It returns the candles that open at or
+// after start and had closed when Lighter produced the response, and the
+// open time of the oldest candle received, kept or not (zero if there was
+// none). That time is always before end, so paging always moves back.
+func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, start, end time.Time) (closed []Candle, oldest time.Time, err error) {
 	query := url.Values{
 		"market_id":       {strconv.Itoa(marketID)},
 		"resolution":      {res.name},
@@ -126,33 +132,56 @@ func (c *Client) candlePage(ctx context.Context, marketID int, res Resolution, s
 	if resp.Resolution != res.name {
 		return nil, time.Time{}, fmt.Errorf("lighter: asked for %s candles, got %q", res.name, resp.Resolution)
 	}
-	out := make([]Candle, 0, len(resp.Candles))
+	if resp.Candles == nil { // an empty range is [], never null or absent
+		return nil, time.Time{}, errors.New("lighter: candles: the response has no candle list")
+	}
+	var previous time.Time
 	for i, w := range resp.Candles {
-		k, err := w.candle(res)
+		open, err := w.openTime(res)
 		if err != nil {
 			return nil, time.Time{}, fmt.Errorf("lighter: candle %d: %w", i, err)
 		}
-		if !k.OpenTime.Before(end) {
+		if !open.Before(end) {
 			return nil, time.Time{}, fmt.Errorf("lighter: candle %d opens at or after the requested end", i)
 		}
-		if i > 0 && !out[i-1].OpenTime.Before(k.OpenTime) {
+		if i == 0 {
+			oldest = open
+		} else if !previous.Before(open) {
 			return nil, time.Time{}, fmt.Errorf("lighter: candle %d does not open after candle %d", i, i-1)
 		}
-		out = append(out, k)
+		previous = open
+		// A cached response can reach back before start. Skip unwanted
+		// candles before looking at their prices.
+		if open.Before(start) || open.Add(res.dur).After(raw.generatedAt) {
+			continue
+		}
+		k, err := w.candle(open)
+		if err != nil {
+			return nil, time.Time{}, fmt.Errorf("lighter: candle %d: %w", i, err)
+		}
+		closed = append(closed, k)
 	}
-	return out, raw.generatedAt, nil
+	return closed, oldest, nil
 }
 
-// candle checks one wire candle and converts it.
-func (w wireCandle) candle(res Resolution) (Candle, error) {
-	if w.T == nil || w.Open == nil || w.High == nil || w.Low == nil || w.Close == nil ||
-		w.Base == nil || w.Quote == nil || w.LastID == nil {
-		return Candle{}, errors.New("a field is missing")
+// openTime checks and converts the candle's open time.
+func (w wireCandle) openTime(res Resolution) (time.Time, error) {
+	if w.T == nil {
+		return time.Time{}, errors.New("a field is missing")
 	}
 	// Unix time 0 is a 00:00 UTC, so the candle grid is the multiples of
 	// the resolution. minMillis catches a timestamp in seconds.
 	if *w.T < minMillis || *w.T%res.dur.Milliseconds() != 0 {
-		return Candle{}, fmt.Errorf("open time %d is not on the %s grid in milliseconds", *w.T, res.name)
+		return time.Time{}, fmt.Errorf("open time %d is not on the %s grid in milliseconds", *w.T, res.name)
+	}
+	return time.UnixMilli(*w.T).UTC(), nil
+}
+
+// candle checks the other fields and converts the candle.
+func (w wireCandle) candle(openTime time.Time) (Candle, error) {
+	if w.Open == nil || w.High == nil || w.Low == nil || w.Close == nil ||
+		w.Base == nil || w.Quote == nil || w.LastID == nil {
+		return Candle{}, errors.New("a field is missing")
 	}
 	o, h, l, cl := *w.Open, *w.High, *w.Low, *w.Close
 	if l <= 0 || l > min(o, cl) || h < max(o, cl) {
@@ -162,7 +191,7 @@ func (w wireCandle) candle(res Resolution) (Candle, error) {
 		return Candle{}, fmt.Errorf("negative volume: %v, %v", *w.Base, *w.Quote)
 	}
 	return Candle{
-		OpenTime: time.UnixMilli(*w.T).UTC(),
+		OpenTime: openTime,
 		Open:     o, High: h, Low: l, Close: cl,
 		BaseVolume: *w.Base, QuoteVolume: *w.Quote,
 		LastTradeID: *w.LastID,
