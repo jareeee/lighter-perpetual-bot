@@ -14,6 +14,10 @@ Commands:
           bot verify [--strategy FILE] [--fixture FILE] [--invalid-fixture FILE] [--show-values]
           --strategy defaults to $STRATEGY_PATH. --show-values prints the
           (secret) values of failing cases.
+  fetch   Get the 12H candles for a boundary from Lighter and run the
+          strategy's input checks on them. Prints no prediction or direction.
+          bot fetch --delay 5s [--wait] [--strategy FILE] [--snapshots DIR]
+          It takes the newest boundary. With --wait it waits for the next one.
   probe-settle
           Measure how long Lighter's 4h candle keeps changing after it ends.
           bot probe-settle [--boundaries 6] [--snapshots data/snapshots]
@@ -35,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "verify":
 		return verify(args[1:], stdout, stderr)
+	case "fetch":
+		return fetch(args[1:], stdout, stderr)
 	case "probe-settle":
 		return probeSettle(args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":

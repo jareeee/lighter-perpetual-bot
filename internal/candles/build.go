@@ -44,7 +44,7 @@ func Build12H(source []lighter.Candle, startHour int) ([]lighter.Candle, error) 
 
 	var out []lighter.Candle
 	for len(source) > 0 {
-		open := windowOpen(source[0].OpenTime, startHour)
+		open := WindowOpen(source[0].OpenTime, startHour)
 		n := 1
 		for n < len(source) && source[n].OpenTime.Before(open.Add(evaluate.Interval)) {
 			n++
@@ -59,8 +59,10 @@ func Build12H(source []lighter.Candle, startHour int) ([]lighter.Candle, error) 
 	return out, nil
 }
 
-// windowOpen is the open time of the 12H window that contains t.
-func windowOpen(t time.Time, startHour int) time.Time {
+// WindowOpen is the open time of the 12H window that contains t, for
+// windows that open at startHour UTC and 12 hours later. It is also the
+// strategy's newest boundary at t.
+func WindowOpen(t time.Time, startHour int) time.Time {
 	shift := time.Duration(startHour) * time.Hour
 	return t.UTC().Add(-shift).Truncate(evaluate.Interval).Add(shift)
 }

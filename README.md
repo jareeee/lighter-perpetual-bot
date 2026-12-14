@@ -2,7 +2,7 @@
 
 A Go bot for trading a perpetual future on [Lighter](https://lighter.xyz), making one decision at each of two fixed times a day.
 
-**Status:** Phase 1 (foundation and strategy contract). It does not trade yet. See [`docs/roadmap.md`](docs/roadmap.md).
+**Status:** Phase 2 (Lighter public market data). It does not trade yet. See [`docs/roadmap.md`](docs/roadmap.md).
 
 ## The strategy is not in this repository
 
@@ -43,6 +43,20 @@ go run ./cmd/bot verify --strategy examples/strategy.example.json \
   --fixture internal/parity/testdata/parity-dummy-v1.json \
   --invalid-fixture internal/parity/testdata/invalid-dummy-v1.json
 ```
+
+## Checking live data: `bot fetch`
+
+`bot fetch` gets the 12H candles for one boundary from Lighter's public API and runs the strategy's input checks on them. It needs no API key and prints no prediction or direction.
+
+```sh
+go run ./cmd/bot fetch --strategy examples/strategy.example.json --delay 5s
+```
+
+- It takes the newest boundary. With `--wait` it waits for the next one and must finish within `--limit` (15 minutes) after it.
+- The close counts as final once two reads in a row agree. `--delay` is the time from the boundary to the first read, `--retry` the time between reads.
+- Every raw response is recorded in `--snapshots` (default `$SNAPSHOT_DIR`, or `data/snapshots`).
+- `12H candles 160/160` in the summary line is how many candles it got and how many it asked for, not how many the strategy needs. The line is safe to share. If a check fails, do not share the error above it: its candle number says something about the strategy.
+- Exit codes: `0` every check passes, `1` a check fails, the close did not settle, Lighter gave no usable data or the strategy file is invalid, `2` usage or I/O.
 
 ## Development
 

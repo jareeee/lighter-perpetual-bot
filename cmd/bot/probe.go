@@ -37,7 +37,7 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	count := fs.Int("boundaries", 6, "how many 4h boundaries to measure")
 	symbol := fs.String("symbol", "ETH", "perp `symbol`")
-	dir := fs.String("snapshots", "data/snapshots", "`directory` for the raw responses")
+	dir := fs.String("snapshots", snapshotDir(), "`directory` for the raw responses")
 	interval := fs.Duration("interval", 5*time.Second, "time between reads")
 	length := fs.Duration("for", 5*time.Minute, "how long to watch after each boundary")
 	baseURL := fs.String("url", lighter.DefaultBaseURL, "API base `URL`")
@@ -60,15 +60,12 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	client := lighter.New(*baseURL, &http.Client{Transport: recorder, Timeout: 10 * time.Second}, lighter.DefaultInterval)
-	market, err := client.PerpMarketID(ctx, *symbol)
-	for lighter.Transient(err) {
-		// After a rate limit the client itself may wait longer.
-		fmt.Fprintf(stdout, "%v; trying again in %v or more\n", err, marketRetry)
-		if settle.WaitUntil(ctx, time.Now().Add(marketRetry)) != nil {
-			fmt.Fprintln(stderr, "bot probe-settle: interrupted")
-			return 1
-		}
-		market, err = client.PerpMarketID(ctx, *symbol)
+	market, err := whenReachable(ctx, stdout, marketRetry, func() (int, error) {
+		return client.PerpMarketID(ctx, *symbol)
+	})
+	if ctx.Err() != nil {
+		fmt.Fprintln(stderr, "bot probe-settle: interrupted")
+		return 1
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "bot probe-settle: %v\n", err)
@@ -102,4 +99,20 @@ func probeSettle(args []string, stdout, stderr io.Writer) int {
 		done++
 	}
 	return 0
+}
+
+// whenReachable calls f until it does anything but fail because Lighter
+// cannot be reached, with a pause in between. It stops early if ctx ends.
+func whenReachable[T any](ctx context.Context, out io.Writer, pause time.Duration, f func() (T, error)) (T, error) {
+	for {
+		v, err := f()
+		if !lighter.Transient(err) {
+			return v, err
+		}
+		// After a rate limit the client itself may wait longer.
+		fmt.Fprintf(out, "%v; trying again in %v or more\n", err, pause)
+		if err := settle.WaitUntil(ctx, time.Now().Add(pause)); err != nil {
+			return v, err
+		}
+	}
 }

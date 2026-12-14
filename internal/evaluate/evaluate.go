@@ -21,7 +21,7 @@ type Evaluation struct {
 // strategy at boundary, from candles listed oldest first. Input problems
 // are *InputError, checked in contract order.
 func Evaluate(s strategy.Strategy, boundary time.Time, candles []Candle) (Evaluation, error) {
-	if err := checkInputs(s, boundary, candles); err != nil {
+	if err := CheckInputs(s, boundary, candles); err != nil {
 		return Evaluation{}, err
 	}
 	closes := make([]float64, len(candles))
