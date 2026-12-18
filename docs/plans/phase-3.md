@@ -41,13 +41,13 @@ From `docs.lighter.xyz` and read-only calls to the live API:
 
 ## Decisions
 
-These follow the Python paper trader unless Lighter differs, and each is open to change in the questions below.
+These follow the Python paper trader unless Lighter differs, as the user confirmed in the answers below.
 
 - **One account, cross margin, one position.** Account value = wallet + unrealized PnL at the mark.
 - **Decision.** At a boundary, `bot fetch`'s path (settle rule, 12H build, input checks), then `evaluate.Evaluate`.
-- **No decision changes nothing.** An input error, an unsettled close, or a boundary missed because the bot was down all mean no decision for that boundary: an open position stays open until the next boundary with a decision, and the reason is recorded. Funding and liquidation checks go on. This matches the Python engine, which rolls back when the model fails, and its live executor, which skips a missed window (question 6). Missed boundaries are never replayed late: a late decision is no longer the strategy's decision, as with the settle rule's limit `T`.
+- **No decision changes nothing.** An input error, an unsettled close, or a boundary missed because the bot was down all mean no decision for that boundary: an open position stays open until the next boundary with a decision, and the reason is recorded. Funding and liquidation checks go on. This matches the Python engine, which rolls back when the model fails, and its live executor, which skips a missed window (answer 6). Missed boundaries are never replayed late: a late decision is no longer the strategy's decision, as with the settle rule's limit `T`.
 - **Fill price** is the `last_trade_price` read right after the close has settled, recorded as a snapshot so replay gets the same price. The 4h close at the boundary is recorded too.
-- **Rebalance.** At every boundary the old position is closed and the new one opened at the same fill price, as in Python (question 1).
+- **Rebalance.** At every boundary the old position is closed and the new one opened at the same fill price, as in Python (answer 1).
 - **Sizing** as in Python, with leverage capped at `1 / min_initial_margin_fraction`. A quantity under the minimum means no position for that boundary, logged, instead of a failed run.
 - **Fees.** `fee_rate × qty × price` on each open and close. Default 0.
 - **Funding.** For each hourly payment at time `t` with `opened_at < t ≤ closed_at`: wallet −= `direction × qty × LongPays`. A payment at a boundary is paid by the outgoing position, as in Python. Funding is applied at every hourly check, and a payment not published yet is retried, never skipped (the Python engine can skip one).
@@ -93,11 +93,11 @@ These follow the Python paper trader unless Lighter differs, and each is open to
 
 The gate before Phase 4 stays as in the roadmap: the model is re-validated on Lighter data in the private research repository, and the paper results on Lighter are judged acceptable.
 
-## Questions for the user
+## Answers from the user (2026-12-18)
 
-1. **Same direction twice.** Close and reopen at every boundary (as the Python paper trader, resizing to the wallet), or keep the position open? With fee 0 the two differ only in sizing.
-2. **Fill price.** The last trade right after the close settles (proposed), or the settled 4h close itself (what the strategy saw, but no real order could get it)?
-3. **Missed boundaries.** Skip them (proposed), or replay them late with historical prices as the Python engine does?
-4. **Postgres.** Run it locally in Docker on the Mac for now (proposed), or somewhere else?
-5. **Starting money.** Initial capital and leverage are config with no default in the repository. The values for the local run go in a gitignored `.env`, not here.
-6. **No decision.** Keep an open position until the next boundary with a decision (proposed), or close it and go flat? Closing needs a price, and at an unsettled close the only one is the live last trade.
+1. **Same direction twice:** close and reopen at every boundary, resizing to the wallet, as the Python paper trader does.
+2. **Fill price:** the last trade read right after the close settles.
+3. **Missed boundaries:** skipped, never replayed late.
+4. **Postgres:** runs locally on the Mac.
+5. **Starting money:** initial capital and leverage have no default in the repository. The local values go in a gitignored `.env`.
+6. **No decision:** an open position stays open until the next boundary with a decision.
