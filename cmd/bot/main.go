@@ -16,7 +16,7 @@ Commands:
           (secret) values of failing cases.
   fetch   Get the 12H candles for a boundary from Lighter and run the
           strategy's input checks on them. Prints no prediction or direction.
-          bot fetch --delay 5s [--wait] [--strategy FILE] [--snapshots DIR]
+          bot fetch [--wait] [--strategy FILE] [--snapshots DIR]
           It takes the newest boundary. With --wait it waits for the next one.
   probe-settle
           Measure how long Lighter's 4h candle keeps changing after it ends.

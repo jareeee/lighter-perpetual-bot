@@ -41,8 +41,8 @@ func fetch(args []string, stdout, stderr io.Writer) int {
 	var strategyPath string
 	fs.Func("strategy", "strategy `file` (default $STRATEGY_PATH)", once(&strategyPath))
 	wait := fs.Bool("wait", false, "wait for the next boundary instead of taking the newest one")
-	// No default until the settle measurement is done.
-	delay := fs.Duration("delay", -1, "time from the boundary to the first read (required)")
+	// The default comes from the settle measurement in docs/plans/phase-2.md.
+	delay := fs.Duration("delay", 5*time.Second, "time from the boundary to the first read")
 	retry := fs.Duration("retry", 5*time.Second, "time between reads")
 	limit := fs.Duration("limit", 15*time.Minute, "give up this long after the boundary, or after now without --wait")
 	dir := fs.String("snapshots", snapshotDir(), "`directory` for the raw responses")
@@ -62,8 +62,6 @@ func fetch(args []string, stdout, stderr io.Writer) int {
 		return fail(2, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	case strategyPath == "":
 		return fail(2, errors.New("give --strategy or set STRATEGY_PATH"))
-	case *delay < 0:
-		return fail(2, errors.New("give --delay, 0s or more"))
 	}
 	rule := settle.Rule{Delay: *delay, Retry: *retry, Limit: *limit}
 	if err := rule.Validate(); err != nil {
