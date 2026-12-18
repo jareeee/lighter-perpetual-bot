@@ -45,7 +45,7 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
   - Re-fetch every 5 seconds until two reads in a row agree on the close and last trade id of the 4h candle that ends at the boundary.
   - The two reads must come from different responses (different `Date` headers). Otherwise one cached body would agree with itself.
   - Keep waiting as long as it takes. The only exception is a safety ceiling `T` (default 15 minutes), because a decision made that late is no longer the strategy's decision. Past `T` the boundary is skipped and logged.
-  - `D`, the 5-second retry and `T` are bot config. `bot fetch` (2h) sets the defaults, and the one for `D` comes from the measurement in 2f′. Until that is done, `--delay` is required.
+  - `D`, the 5-second retry and `T` are bot config. `bot fetch` (2h) sets the defaults, and the one for `D` (5 seconds) comes from the measurement below.
 - **Snapshots:** every raw response is appended as one JSON line `{fetched_at, path, query, status, header, body}` (`header` keeps `Date` and a few others) under `SNAPSHOT_DIR` (default `data/snapshots/`). Replay serves recorded responses to the same client, so later phases can re-run past boundaries. Postgres arrives in Phase 3.
 - **Decoding:** plain `encoding/json`. Unknown fields are allowed, because the API adds fields over time. Required fields are checked: a positive timestamp, and finite prices that are greater than 0. Market data is public, so error messages may quote values.
 
@@ -62,20 +62,39 @@ Facts from the official OpenAPI spec (npm `zklighter-perps`) and from read-only 
 | 2f | `feat/boundary-candle` | `CandleEndingAt`: one fresh, uncached read of the 4h candle that ends at a boundary, with the time Lighter produced it | 2b |
 | 2f′ | `feat/settle-probe` | `bot probe-settle`: read the candle every few seconds after it ends, record every response, and report when it stopped changing | 2f, 2e |
 | - | (measurement) | Run the probe over at least 6 boundaries and write the results into this plan. Any 4h boundary will do, since the candle measured is a 4h one, so this takes about a day | 2f′ |
-| 2g | `feat/settle-rule` | The settle rule (`settle.Rule`). Its delay has no default yet | 2f′ |
+| 2g | `feat/settle-rule` | The settle rule (`settle.Rule`), with no default for its delay | 2f′ |
 | 2h | `feat/fetch-cli` | `bot fetch`: market lookup, settled candles, 12H build, snapshot, input checks of the evaluator; prints counts and times only, no prediction or direction. It takes the newest boundary, or the next one with `--wait` | 2g |
 | 2h′ | `feat/fetch-delay` | The measured default for `--delay`, and the results in this plan | 2h, measurement |
+
+## Settle measurement (2026-12-14 to 2026-12-15)
+
+`bot probe-settle` read the 4h candle ending at six boundaries in a row, every 5 seconds for 5 minutes after each. Offsets are from the boundary to the `Date` of the first response that held the closed candle.
+
+| Boundary (UTC) | Strategy decides | First read | Changed after it | Reads | Not ready | Errors |
+|---|---|---|---|---|---|---|
+| 2026-12-14 12:00 | no | +1s | no | 61 | 0 | 0 |
+| 2026-12-14 16:00 | yes | +3s | no | 61 | 0 | 0 |
+| 2026-12-14 20:00 | no | +0s | no | 61 | 0 | 0 |
+| 2026-12-15 00:00 | no | +0s | no | 61 | 0 | 0 |
+| 2026-12-15 04:00 | yes | +0s | no | 61 | 0 | 0 |
+| 2026-12-15 08:00 | no | +0s | no | 61 | 0 | 0 |
+
+- The close and the last trade id never changed after the first read, at any boundary.
+- The two decision boundaries (16:00 and 04:00 UTC) behaved like the other four, so no extra measurement of them is needed.
+- A live `bot fetch --wait --delay 5s` for 2026-12-14 16:00 UTC confirmed the close at 16:00:15. That is the first read at +5s, plus about 10 seconds for a second, uncached response that agrees with it.
+
+**Default `--delay` is 5 seconds.** The data has no lower bound: the candle was already final at the first read, so it cannot tell 0s from 5s. 5s is above the latest first read seen (+3s) and equal to the retry. The real guard is the settle rule itself, which needs two agreeing reads from different responses.
 
 ## Verify
 
 - Every PR: `go test -race ./...`, tests on dummy responses served by `httptest`, CI green on amd64 and arm64.
 - 2c: hand cases cover a full window, a missing 4h candle, start hours 16 and 4, and a window that crosses midnight.
-- 2h, local only: `bot fetch --strategy "$STRATEGY_PATH" --delay 5s` on live data passes all input checks (exit 0). Only its summary line is shared.
+- 2h, local only: `bot fetch --strategy "$STRATEGY_PATH"` on live data passes all input checks (exit 0). Only its summary line is shared.
 
 ## Done when
 
 - Every PR above is merged and CI is green.
-- The settle measurement is recorded here, and the rule's defaults come from it.
+- The settle measurement is recorded here, and the rule's defaults come from it (2h′).
 - `bot fetch` on live data gives a 12H history that passes every input check for the real strategy.
 
 ## Answers from the user (2026-12-10)

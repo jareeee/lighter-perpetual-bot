@@ -120,10 +120,10 @@ func TestFetchUsage(t *testing.T) {
 		want   int
 		stderr string
 	}{
-		{"help", []string{"--help"}, 0, ""},
+		{"help", []string{"--help"}, 0, "(default 5s)"},
 		{"extra argument", []string{"now"}, 2, "unexpected argument"},
 		{"no strategy", []string{"--delay", "1s"}, 2, "STRATEGY_PATH"},
-		{"no delay", []string{"--strategy", mainStrategy}, 2, "--delay"},
+		{"negative delay", []string{"--strategy", mainStrategy, "--delay", "-1s"}, 2, "delay >= 0"},
 		{"limit too short", []string{"--strategy", mainStrategy, "--delay", "1s", "--limit", "5s"}, 2, "limit"},
 		{"no such file", []string{"--strategy", "/nope.json", "--delay", "1s"}, 2, "no such file"},
 		{"invalid strategy", []string{"--strategy", writeTemp(t, "s.json", "{}"), "--delay", "1s"}, 1, "invalid_strategy"},
