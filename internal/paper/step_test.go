@@ -1,6 +1,7 @@
 package paper
 
 import (
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func TestAdvance(t *testing.T) {
 		{"flat", State{CheckedTo: t0, Account: Account{Wallet: 1000}}, []Hour{hour(0, 1, 1e6, 0.5)}, markAt(time.Hour, 98), 1000, 0, nil, nil},
 		// Liquidated at 80 with a margin of 40 left and a fee of 8.
 		{"a wick liquidates before that hour's payment", holding(1, 240), []Hour{hour(0, 99, 101, 0), hour(1, 79, 101, 0.5), hour(2, 1, 101, 0.5)}, markAt(3*time.Hour, 100), 32, 0, []float64{0}, []fill{{Liquidated, 2 * time.Hour}}},
-		{"the mark liquidates", holding(1, 240), []Hour{hour(0, 99, 101, 0)}, markAt(65*time.Minute, 79), 32, 0, []float64{0}, []fill{{Liquidated, 65 * time.Minute}}},
+		{"the mark liquidates", holding(1, 240), []Hour{hour(0, 99, 101, 0)}, markAt(65*time.Minute, 79), 240 - 210 - 7.9, 0, []float64{0}, []fill{{Liquidated, 65 * time.Minute}}},
 		// A payment of 100 leaves 140, which moves the price to 86/0.95 = 90.5.
 		{"funding moves the liquidation price", holding(1, 240), []Hour{hour(0, 90, 101, 10), hour(1, 90, 101, 0)}, markAt(2*time.Hour, 100), 10 * 86 / 0.95 * 0.04, 0, []float64{100}, []fill{{Liquidated, 2 * time.Hour}}},
 	}
@@ -93,8 +94,12 @@ func TestAdvanceRefuses(t *testing.T) {
 		{"another hour's payment", []Hour{late}, markAt(time.Hour, 100), "with the payment at"},
 		{"low above high", []Hour{hour(0, 101, 99, 0)}, markAt(time.Hour, 100), "range"},
 		{"no range", []Hour{hour(0, 0, 0, 0)}, markAt(time.Hour, 100), "range"},
-		{"mark older than the hours", []Hour{hour(0, 99, 101, 0)}, markAt(59*time.Minute, 100), "older"},
-		{"no mark", nil, markAt(time.Hour, 0), "mark"},
+		{"no high", []Hour{hour(0, 99, math.Inf(1), 0)}, markAt(time.Hour, 100), "range"},
+		{"no payment", []Hour{hour(0, 99, 101, math.NaN())}, markAt(time.Hour, 100), "payment"},
+		{"mark older than the hours", []Hour{hour(0, 99, 101, 0)}, markAt(59*time.Minute, 100), "not from the hour"},
+		{"mark an hour too late", []Hour{hour(0, 99, 101, 0)}, markAt(2*time.Hour, 100), "not from the hour"},
+		{"mark older than the position", nil, markAt(time.Second, 100), "older than the position"},
+		{"no mark", nil, markAt(time.Minute, 0), "mark"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,8 +180,10 @@ func TestDecideRefuses(t *testing.T) {
 		change    func(*Decision)
 		want      string
 	}{
-		{"funding not up to date", boundary.Add(-time.Hour), func(*Decision) {}, "not between"},
-		{"fill before the boundary", boundary, func(d *Decision) { d.At = boundary.Add(-time.Second) }, "not between"},
+		{"funding not up to date", boundary.Add(-time.Hour), func(*Decision) {}, "not at the boundary"},
+		{"account already past the boundary", boundary.Add(time.Hour), func(d *Decision) { d.At = boundary.Add(time.Hour) }, "not at the boundary"},
+		{"fill after the next payment", boundary, func(d *Decision) { d.At = boundary.Add(time.Hour) }, "not in the hour"},
+		{"fill before the boundary", boundary, func(d *Decision) { d.At = boundary.Add(-time.Second) }, "not in the hour"},
 		{"no price", boundary, func(d *Decision) { d.Price = 0 }, "price"},
 		{"bad direction", boundary, func(d *Decision) { d.Direction = 2 }, "direction"},
 		{"an older boundary", boundary, func(d *Decision) { d.Boundary = t0 }, "already handled"},

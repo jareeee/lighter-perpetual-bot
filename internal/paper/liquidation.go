@@ -28,14 +28,20 @@ func (a Account) LiquidationPrice(r Rules) float64 {
 // and that range reaches the liquidation price. For a single price, pass it
 // twice. It reports whether it did.
 //
-// The fill is at the liquidation price, even if the range starts beyond it:
-// the account is left with no more than the maintenance margin either way.
-// The market's liquidation fee replaces the trading fee.
+// The fill is at the liquidation price, or at the nearest price of the range
+// if all of it is beyond that. Funding can move the liquidation price past
+// the market, and a fill there would invent a gain. The market's liquidation
+// fee replaces the trading fee.
 func (a Account) Liquidate(r Rules, low, high float64, at time.Time) (Account, Fill, bool) {
 	p := a.Position
 	price := a.LiquidationPrice(r)
 	if price == 0 || p.Direction > 0 && low > price || p.Direction < 0 && high < price {
 		return a, Fill{}, false
+	}
+	if p.Direction > 0 {
+		price = math.Min(price, high)
+	} else {
+		price = math.Max(price, low)
 	}
 	pnl, fee := p.PnL(price), r.Market.LiquidationFee*p.Quantity*price
 	a.Wallet = settle(a.Wallet, pnl, fee)
