@@ -51,7 +51,8 @@ These follow the Python paper trader unless Lighter differs, as the user confirm
 - **Sizing** as in Python, with leverage capped at `1 / min_initial_margin_fraction`. A quantity under the minimum means no position for that boundary, logged, instead of a failed run.
 - **Fees.** `fee_rate × qty × price` on each open and close. Default 0.
 - **Funding.** For each hourly payment at time `t` with `opened_at < t ≤ closed_at`: wallet −= `direction × qty × LongPays`. A payment at a boundary is paid by the outgoing position, as in Python. Funding is applied at every hourly check, and a payment not published yet is retried, never skipped (the Python engine can skip one).
-- **Liquidation.** Cross margin against Lighter's maintenance margin: the position is liquidated when `wallet + direction × qty × (P − entry) < qty × P × mmf`. `P` is the live mark at each hourly check, and between checks the 1h trade candle low (long) or high (short), since no mark history was found. On liquidation the position is closed at the price where the inequality turns, minus the liquidation fee on its notional, and the wallet is floored at 0. No new entry before the next boundary.
+- **Liquidation.** Cross margin against Lighter's maintenance margin: the position is liquidated when `wallet + direction × qty × (P − entry) ≤ qty × P × mmf`. `P` is the live mark at each hourly check, and between checks the 1h trade candle low (long) or high (short), since no mark history was found. On liquidation the position is closed at the price where the inequality turns, or at the nearest price the market traded at if it was already past that (a large funding payment can do this), minus the liquidation fee on its notional, and the wallet is floored at 0. No new entry before the next boundary.
+  - An hour's range is checked before the payment at its end, so a position liquidated in that hour does not pay it.
   - This is an approximation. Lighter's partial liquidation and insurance fund are not modelled.
   - Trade candle wicks reach further than the mark, which is a median, so the paper engine tends to liquidate earlier than Lighter would.
   - Cross margin puts the whole wallet behind the position. With a margin fraction below 1, the Python engine (isolated) loses only the margin and liquidates sooner; this engine does not.
@@ -70,7 +71,7 @@ These follow the Python paper trader unless Lighter differs, as the user confirm
 | 3d | `feat/paper-funding` | Funding payments over a position's life, keyed per hour | 3c |
 | 3e | `feat/paper-liquidation` | Liquidation price and check on mark and candle extremes, liquidation close | 3c |
 | 3f | `feat/paper-step` | The engine step: boundary (close, decide, open) and hourly (funding, liquidation); events out, no I/O, time passed in | 3d, 3e |
-| 3g | `feat/store-schema` | Postgres migrations and a pgx store for the tables above. Both CI test jobs get a Postgres service; locally the store tests skip when `DATABASE_URL` is unset, in CI they fail | 3c |
+| 3g | `feat/store-schema` | Postgres migrations and a pgx store for the tables above. Both CI test jobs get a Postgres service; locally the store tests skip when `TEST_DATABASE_URL` is unset, in CI they fail (not `DATABASE_URL`, so a test can never touch the bot's own database) | 3c |
 | 3h | `feat/store-engine` | Write a step's events in one transaction, idempotent by event key; advisory lock | 3f, 3g |
 | 3i | `feat/paper-cli` | `bot paper`: the loop that reads Lighter, settles, evaluates, steps and stores | 3h |
 | 3j | `feat/replay-cli` | `bot replay`: the engine over a snapshot directory with an in-memory store | 3f |
