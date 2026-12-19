@@ -58,6 +58,18 @@ go run ./cmd/bot fetch --strategy examples/strategy.example.json
 - `12H candles 160/160` in the summary line is how many candles it got and how many it asked for, not how many the strategy needs. **Share the line only if the two numbers are equal.** Otherwise the result tells where the missing candle is compared to the strategy's history, and so does the error above it.
 - Exit codes: `0` every check passes, `1` a check fails, the close did not settle, Lighter gave no usable data or the strategy file is invalid, `2` usage, or a file or directory that cannot be used.
 
+## Running the paper engine again: `bot replay`
+
+`bot replay` runs the paper engine on the responses that `bot paper` recorded in `<snapshots>/paper/<account id>/`, one directory per step. It uses no network and no database, prints every event and ends with a summary. With the same strategy and `PAPER_*` settings (see [`.env.example`](.env.example)) it repeats the original run exactly, and two replays print the same bytes.
+
+```sh
+go run ./cmd/bot replay --strategy examples/strategy.example.json
+```
+
+- It starts a new account at the first recorded step, so keep all of an account's steps.
+- The output shows directions and money. **Do not share it.**
+- Exit codes: `0` done, `1` the strategy file is invalid, `2` usage, settings, or recordings that cannot be read.
+
 ## Development
 
 Requirements: Go 1.27, [pre-commit](https://pre-commit.com), gitleaks, golangci-lint.
