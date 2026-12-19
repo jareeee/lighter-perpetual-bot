@@ -107,7 +107,7 @@ func TestWrite(t *testing.T) {
 	t.Parallel()
 	url := testURL(t)
 	s, conn := open(t, url), connect(t, url)
-	state, err := s.Account(t.Context(), "a", math.Nextafter(1000.1, 2000), start)
+	state, err := s.Account(t.Context(), "a", 3, math.Nextafter(1000.1, 2000), start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestWrite(t *testing.T) {
 			if err := s.Write(t.Context(), "a", sha, state, p.state, p.events); err != nil {
 				t.Fatalf("%s, %s: %v", tt.name, time, err)
 			}
-			if got, err := s.Account(t.Context(), "a", 1, start); err != nil || got != p.state {
+			if got, err := s.Account(t.Context(), "a", 3, 1, start); err != nil || got != p.state {
 				t.Errorf("%s, %s: account = %+v, %v; want %+v", tt.name, time, got, err, p.state)
 			}
 			now := dump(t, conn)
@@ -184,7 +184,7 @@ func TestWriteRefuses(t *testing.T) {
 	t.Parallel()
 	url := testURL(t)
 	s, conn := open(t, url), connect(t, url)
-	before, err := s.Account(t.Context(), "a", 1000, start)
+	before, err := s.Account(t.Context(), "a", 3, 1000, start)
 	if err != nil {
 		t.Fatal(err)
 	}

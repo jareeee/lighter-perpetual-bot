@@ -58,6 +58,24 @@ go run ./cmd/bot fetch --strategy examples/strategy.example.json
 - `12H candles 160/160` in the summary line is how many candles it got and how many it asked for, not how many the strategy needs. **Share the line only if the two numbers are equal.** Otherwise the result tells where the missing candle is compared to the strategy's history, and so does the error above it.
 - Exit codes: `0` every check passes, `1` a check fails, the close did not settle, Lighter gave no usable data or the strategy file is invalid, `2` usage, or a file or directory that cannot be used.
 
+## Trading on paper: `bot paper`
+
+`bot paper` runs the strategy on Lighter's live prices with paper money: fees, hourly funding and a liquidation check. It places no orders and needs no API key. The account is kept in Postgres.
+
+```sh
+createdb lighter_bot        # once
+cp .env.example .env        # once, then fill it in
+set -a; . ./.env; set +a
+go run ./cmd/bot paper
+```
+
+- It decides at each boundary (04:00 and 16:00 UTC) and applies funding and the liquidation check 5 minutes after each hour, until interrupted. A restart goes on where it stopped.
+- The computer must be awake at a boundary, or within 15 minutes after it. Otherwise the boundary is missed and an open position stays open.
+- `PAPER_INITIAL_CAPITAL` counts only when the account is new. For a new account, use a new `PAPER_ACCOUNT_ID`.
+- Only one process can run an account. The recordings of its steps must fit the database: to start over with an empty database, use a new `PAPER_ACCOUNT_ID` or move `<snapshots>/paper/<account id>/` away.
+- The output shows directions and money. **Do not share it.**
+- Exit codes: `0` interrupted, `1` the strategy file is invalid, the account or the market cannot be used, or a step could not be stored, `2` usage, settings, or no database.
+
 ## Running the paper engine again: `bot replay`
 
 `bot replay` takes the steps of `bot paper` again, from what it recorded in `<snapshots>/paper/<account id>/`, one directory per step: the responses, the money settings, and the account before and after. It uses no network and no database, prints every event and ends with a summary. Two replays print the same bytes.

@@ -162,26 +162,29 @@ func TestNewAccount(t *testing.T) {
 	url := testURL(t)
 	s := open(t, url)
 	for _, capital := range []float64{0, -1, math.NaN(), math.Inf(1)} {
-		if _, err := s.Account(t.Context(), "a", capital, start); err == nil {
+		if _, err := s.Account(t.Context(), "a", 3, capital, start); err == nil {
 			t.Errorf("capital %v was accepted", capital)
 		}
 	}
 	capital := math.Nextafter(1000.1, 2000) // needs all 17 digits
 	want := paper.State{Account: paper.Account{Wallet: capital}, CheckedTo: start}
-	if _, err := s.Account(t.Context(), "a", capital, start.Add(time.Microsecond)); err == nil {
+	if _, err := s.Account(t.Context(), "a", 3, capital, start.Add(time.Microsecond)); err == nil {
 		t.Error("a start that is not on the hour was accepted")
 	}
 	local := start.In(time.FixedZone("", 7*3600))
-	if got, err := s.Account(t.Context(), "a", capital, local); err != nil || got != want {
+	if got, err := s.Account(t.Context(), "a", 3, capital, local); err != nil || got != want {
 		t.Errorf("created %+v, %v; want %+v", got, err, want)
 	}
 	// Once it exists, neither the capital nor the time matters.
 	for _, other := range []float64{5, math.NaN()} {
-		if got, err := open(t, url).Account(t.Context(), "a", other, start.Add(time.Minute)); err != nil || got != want {
+		if got, err := open(t, url).Account(t.Context(), "a", 3, other, start.Add(time.Minute)); err != nil || got != want {
 			t.Errorf("reloaded %+v, %v; want %+v", got, err, want)
 		}
 	}
-	if got, err := s.Account(t.Context(), "b", 7, start); err != nil || got.Wallet != 7 {
+	if _, err := s.Account(t.Context(), "a", 4, capital, start); err == nil || !strings.Contains(err.Error(), "market 3, not 4") {
+		t.Errorf("Account of another market = %v, want an error", err)
+	}
+	if got, err := s.Account(t.Context(), "b", 3, 7, start); err != nil || got.Wallet != 7 {
 		t.Errorf("a second account = %+v, %v", got, err)
 	}
 }
@@ -189,7 +192,7 @@ func TestNewAccount(t *testing.T) {
 func TestAccountWithPosition(t *testing.T) {
 	t.Parallel()
 	s := open(t, testURL(t))
-	if _, err := s.Account(t.Context(), "a", 1000, start); err != nil {
+	if _, err := s.Account(t.Context(), "a", 3, 1000, start); err != nil {
 		t.Fatal(err)
 	}
 	opened, checked := start.Add(time.Hour+123456*time.Microsecond), start.Add(2*time.Hour)
@@ -202,7 +205,7 @@ func TestAccountWithPosition(t *testing.T) {
 	exec(t, s.conn, "UPDATE accounts SET wallet = $1, checked_to = $2, last_boundary = $3", want.Wallet, checked, opened)
 	exec(t, s.conn, "INSERT INTO positions VALUES ('a', $1, 1, 1, 1, $2, 'close')", start, opened)
 	exec(t, s.conn, "INSERT INTO positions VALUES ('a', $1, -1, $2, $3)", opened, want.Position.Quantity, want.Position.Entry)
-	if got, err := s.Account(t.Context(), "a", 1000, start); err != nil || got != want {
+	if got, err := s.Account(t.Context(), "a", 3, 1000, start); err != nil || got != want {
 		t.Errorf("Account = %+v, %v; want %+v", got, err, want)
 	}
 }
@@ -210,7 +213,7 @@ func TestAccountWithPosition(t *testing.T) {
 func TestConstraints(t *testing.T) {
 	t.Parallel()
 	s := open(t, testURL(t))
-	if _, err := s.Account(t.Context(), "a", 1000, start); err != nil {
+	if _, err := s.Account(t.Context(), "a", 3, 1000, start); err != nil {
 		t.Fatal(err)
 	}
 	tests := []struct {
@@ -288,7 +291,7 @@ func TestErrorsHideSecrets(t *testing.T) {
 func TestErrorsHideCapital(t *testing.T) {
 	t.Parallel()
 	s := open(t, testURL(t))
-	_, err := s.Account(t.Context(), "", 12345, start) // an empty id is refused
+	_, err := s.Account(t.Context(), "", 3, 12345, start) // an empty id is refused
 	var refused *pgconn.PgError
 	if err == nil || strings.Contains(err.Error(), "12345") || errors.As(err, &refused) {
 		t.Errorf("Account = %v, want an error without the capital", err)

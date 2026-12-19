@@ -79,11 +79,21 @@ func (s *Store) Close(ctx context.Context) error {
 	return s.conn.Close(ctx)
 }
 
+// Broken reports whether the connection is gone, for example because the
+// server restarted or the computer slept. A new Store can then try again what
+// failed. If it is not, the failure would only repeat itself.
+func (s *Store) Broken() bool {
+	return s.conn.IsClosed()
+}
+
 // Account loads the account. If it does not exist, it is created with
 // capital and checked up to now, which must be a full hour: the engine goes
 // on from there hour by hour. Both are used only for a new account.
-func (s *Store) Account(ctx context.Context, id string, capital float64, now time.Time) (paper.State, error) {
-	account, err := s.load(ctx, id)
+//
+// It refuses an account of another market: its position would be valued at the
+// wrong prices.
+func (s *Store) Account(ctx context.Context, id string, marketID int, capital float64, now time.Time) (paper.State, error) {
+	account, err := s.loadFor(ctx, id, marketID)
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return account, err
 	}
@@ -95,11 +105,23 @@ func (s *Store) Account(ctx context.Context, id string, capital float64, now tim
 	}
 	// Another process may have created it since the load; then that one counts.
 	_, err = s.conn.Exec(ctx, `
-		INSERT INTO accounts (id, initial_capital, wallet, checked_to, created_at)
-		VALUES ($1, $2, $2, $3, $3)
-		ON CONFLICT (id) DO NOTHING`, id, capital, now)
+		INSERT INTO accounts (id, market_id, initial_capital, wallet, checked_to, created_at)
+		VALUES ($1, $4, $2, $2, $3, $3)
+		ON CONFLICT (id) DO NOTHING`, id, capital, now, marketID)
 	if err != nil {
 		return paper.State{}, hideRow(fmt.Errorf("store: creating the account: %w", err))
+	}
+	return s.loadFor(ctx, id, marketID)
+}
+
+// loadFor is load with a check of the market.
+func (s *Store) loadFor(ctx context.Context, id string, marketID int) (paper.State, error) {
+	var stored int
+	if err := s.conn.QueryRow(ctx, "SELECT market_id FROM accounts WHERE id = $1", id).Scan(&stored); err != nil {
+		return paper.State{}, fmt.Errorf("store: loading the account: %w", err)
+	}
+	if stored != marketID {
+		return paper.State{}, fmt.Errorf("store: the account trades market %d, not %d: use a new account", stored, marketID)
 	}
 	return s.load(ctx, id)
 }
