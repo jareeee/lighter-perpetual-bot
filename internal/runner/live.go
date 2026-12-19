@@ -34,7 +34,7 @@ func (r Runner) Live(ctx context.Context, root string, api Lighter, s paper.Stat
 			}
 			s = next
 		}
-		wake := Next(s, r.Strategy.CandleStartHourUTC, clock.Now(), err != nil)
+		wake := r.Next(s, clock.Now(), err != nil)
 		each(Result{Start: now, State: s, Events: events, Err: err}, wake)
 		if err := clock.WaitUntil(ctx, wake); err != nil {
 			return err

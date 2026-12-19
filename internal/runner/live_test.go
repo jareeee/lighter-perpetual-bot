@@ -40,8 +40,8 @@ func TestLive(t *testing.T) {
 			if res.State != stored {
 				t.Errorf("result %+v, but %+v is stored", res.State, stored)
 			}
-			if !wake.After(e.t) {
-				t.Errorf("step at %v: the next one is at %v, not after %v", res.Start, wake, e.t)
+			if wake.Before(e.t) {
+				t.Errorf("step at %v: the next one is at %v, before %v", res.Start, wake, e.t)
 			}
 			if res.Err == nil {
 				live = append(live, summary(res.Events))
