@@ -20,6 +20,10 @@ type Resolution struct {
 // 12h candles open at 00:00 and 12:00 UTC, which the contract rejects.
 var Resolution4h = Resolution{"4h", 4 * time.Hour}
 
+// Resolution1h matches the funding interval. The paper engine checks for
+// liquidation on its range.
+var Resolution1h = Resolution{"1h", time.Hour}
+
 // Duration is the length of one candle.
 func (r Resolution) Duration() time.Duration { return r.dur }
 

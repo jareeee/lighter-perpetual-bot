@@ -18,15 +18,16 @@ import (
 	"github.com/jareeee/lighter-perpetual-bot/internal/candles"
 	"github.com/jareeee/lighter-perpetual-bot/internal/evaluate"
 	"github.com/jareeee/lighter-perpetual-bot/internal/lighter"
+	"github.com/jareeee/lighter-perpetual-bot/internal/runner"
 	"github.com/jareeee/lighter-perpetual-bot/internal/settle"
 	"github.com/jareeee/lighter-perpetual-bot/internal/snapshot"
 	"github.com/jareeee/lighter-perpetual-bot/internal/strategy"
 )
 
-// windows is how many 12H candles fetch asks for: one request's worth of
-// source candles. It does not depend on the strategy's min_history_candles,
-// because that number is secret and fetch prints this one.
-const windows = 160
+// windows is how many 12H candles fetch asks for. It does not depend on the
+// strategy's min_history_candles, because that number is secret and fetch
+// prints this one.
+const windows = runner.Windows
 
 // requestInterval is a variable for the tests.
 var requestInterval = lighter.DefaultInterval
@@ -105,7 +106,7 @@ func fetch(args []string, stdout, stderr io.Writer) int {
 	}
 
 	result, code := "ok", 0
-	if err := evaluate.CheckInputs(s, boundary, inputs(built, s.MinHistoryCandles)); err != nil {
+	if err := evaluate.CheckInputs(s, boundary, runner.Inputs(built, s.MinHistoryCandles)); err != nil {
 		var input *evaluate.InputError
 		if !errors.As(err, &input) {
 			return fail(1, err)
@@ -170,17 +171,6 @@ func history(ctx context.Context, client *lighter.Client, out io.Writer, s strat
 		return nil, fmt.Errorf("history: %w", context.DeadlineExceeded)
 	}
 	return built, nil
-}
-
-// inputs converts the newest n candles for the evaluator, or all if there
-// are fewer. A gap before them does not concern the strategy.
-func inputs(built []lighter.Candle, n int) []evaluate.Candle {
-	built = built[max(0, len(built)-n):]
-	out := make([]evaluate.Candle, len(built))
-	for i, c := range built {
-		out[i] = evaluate.Candle{OpenTime: c.OpenTime, Close: c.Close}
-	}
-	return out
 }
 
 // snapshotDir is the default directory for raw responses.

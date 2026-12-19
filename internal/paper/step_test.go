@@ -45,6 +45,8 @@ func TestAdvance(t *testing.T) {
 		{"flat", State{CheckedTo: t0, Account: Account{Wallet: 1000}}, []Hour{hour(0, 1, 1e6, 0.5)}, markAt(time.Hour, 98), 1000, 0, nil, nil},
 		// Liquidated at 80 with a margin of 40 left and a fee of 8.
 		{"a wick liquidates before that hour's payment", holding(1, 240), []Hour{hour(0, 99, 101, 0), hour(1, 79, 101, 0.5), hour(2, 1, 101, 0.5)}, markAt(3*time.Hour, 100), 32, 0, []float64{0}, []fill{{Liquidated, 2 * time.Hour}}},
+		{"an hour without trades still has a payment", holding(1, 240), []Hour{{Start: t0, NoTrades: true, Funding: lighter.Funding{Time: t0.Add(time.Hour), LongPays: 0.5}}},
+			markAt(time.Hour, 100), 235, 0, []float64{5}, nil},
 		{"the mark liquidates", holding(1, 240), []Hour{hour(0, 99, 101, 0)}, markAt(65*time.Minute, 79), 240 - 210 - 7.9, 0, []float64{0}, []fill{{Liquidated, 65 * time.Minute}}},
 		// A payment of 100 leaves 140, which moves the price to 86/0.95 = 90.5.
 		{"funding moves the liquidation price", holding(1, 240), []Hour{hour(0, 90, 101, 10), hour(1, 90, 101, 0)}, markAt(2*time.Hour, 100), 10 * 86 / 0.95 * 0.04, 0, []float64{100}, []fill{{Liquidated, 2 * time.Hour}}},
