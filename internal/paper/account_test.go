@@ -99,6 +99,32 @@ func TestQuantity(t *testing.T) {
 	}
 }
 
+func TestQuantityAtTheExactMinimum(t *testing.T) {
+	// 0.0024 x 1250 is 3, but 2.9999999999999996 in floating point.
+	r := rules()
+	r.Leverage, r.MarginFraction = 1, 1
+	r.Market.SizeDecimals, r.Market.MinBase, r.Market.MinQuote = 4, 0, 3
+	if got, err := r.Quantity(3, 1250); got != 0.0024 || err != nil {
+		t.Errorf("Quantity = %v, %v; want 0.0024", got, err)
+	}
+}
+
+func TestQuantityIsFinite(t *testing.T) {
+	for _, wallet := range []float64{math.NaN(), math.Inf(1), 1e308} {
+		if got, err := rules().Quantity(wallet, 1e-3); err == nil || errors.Is(err, ErrTooSmall) {
+			t.Errorf("Quantity of a wallet of %v = %v, %v; want an error other than ErrTooSmall", wallet, got, err)
+		}
+	}
+}
+
+func TestNoGainIsNotNegativeZero(t *testing.T) {
+	for _, direction := range []int{-1, 0, 1} {
+		if got := (Position{Direction: direction, Quantity: 10, Entry: 100}).PnL(100); got != 0 || math.Signbit(got) {
+			t.Errorf("direction %d: PnL = %v, want 0", direction, got)
+		}
+	}
+}
+
 func TestWalletStopsAtZero(t *testing.T) {
 	r := rules()
 	r.Leverage, r.MarginFraction = 10, 1
