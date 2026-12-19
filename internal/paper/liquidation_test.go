@@ -49,8 +49,9 @@ func TestLiquidate(t *testing.T) {
 		{"long, low reaches it", levered(1), 79.99, 101, 80},
 		{"long, low just above", levered(1), 80.01, 101, 0},
 		{"long, high is harmless", levered(1), 99, 1000, 0},
-		{"long, whole range below", levered(1), 60, 70, 80},
-		{"long, a single mark", levered(1), 79, 79, 80},
+		{"long, whole range below", levered(1), 78, 79, 79},
+		{"long, a single mark", levered(1), 79, 79, 79},
+		{"short, whole range above", levered(-1), 119, 125, 119},
 		{"short, high reaches it", levered(-1), 99, 118.1, short},
 		{"short, high just below", levered(-1), 99, 118.09, 0},
 		{"short, low is harmless", levered(-1), 1, 101, 0},
@@ -67,8 +68,8 @@ func TestLiquidate(t *testing.T) {
 				}
 				return
 			}
-			// What is left is the maintenance margin (5%) less the fee (1%).
-			left, fee := 10*tt.price*0.04, 10*tt.price*0.01
+			fee := 10 * tt.price * 0.01
+			left := 240 - 10*math.Abs(tt.price-100) - fee
 			if !done || got.Position != (Position{}) || !near(got.Wallet, left) {
 				t.Errorf("got %+v, %v; want no position and wallet %v", got, done, left)
 			}
@@ -77,6 +78,19 @@ func TestLiquidate(t *testing.T) {
 				t.Errorf("fill = %+v", fill)
 			}
 		})
+	}
+}
+
+// After a large payment the liquidation price can be on the gaining side of
+// the market. The account must not gain from being liquidated.
+func TestLiquidateAfterFunding(t *testing.T) {
+	for _, direction := range []int{1, -1} {
+		a := levered(direction)
+		a.Wallet = 40 // the value at 100, where 50 is needed
+		got, fill, done := a.Liquidate(rules(), 100, 100, t0)
+		if !done || fill.Price != 100 || fill.PnL != 0 || !near(got.Wallet, 30) {
+			t.Errorf("direction %d: got %+v, %+v, %v; want a fill at 100 and wallet 30", direction, got, fill, done)
+		}
 	}
 }
 
