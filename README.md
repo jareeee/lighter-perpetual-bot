@@ -68,6 +68,13 @@ go test -race ./...
 golangci-lint run
 ```
 
+The store tests need a Postgres database of their own and skip without one:
+
+```sh
+createdb lighter_bot_test   # once
+TEST_DATABASE_URL=postgres://localhost/lighter_bot_test go test -race ./internal/store
+```
+
 The dummy fixtures in `internal/parity/testdata/` are generated from the example strategies in `examples/` by the Python reference in the private exporter repository. After changing an example, commit it, then regenerate and commit the fixtures:
 
 ```sh
