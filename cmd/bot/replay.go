@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/jareeee/lighter-perpetual-bot/internal/candles"
 	"github.com/jareeee/lighter-perpetual-bot/internal/config"
 	"github.com/jareeee/lighter-perpetual-bot/internal/paper"
 	"github.com/jareeee/lighter-perpetual-bot/internal/runner"
@@ -23,13 +25,14 @@ import (
 var paperSettle = settle.Rule{Delay: 5 * time.Second, Retry: 5 * time.Second, Limit: 15 * time.Minute}
 
 // replay runs the paper engine on recorded steps. Exit codes: 0 done, 1 the
-// strategy is invalid, 2 usage, settings or I/O.
+// strategy is invalid or the result is not the recorded one, 2 usage or I/O.
 func replay(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var strategyPath string
 	fs.Func("strategy", "strategy `file` (default $STRATEGY_PATH)", once(&strategyPath))
 	dir := fs.String("snapshots", snapshotDir(), "`directory` that bot paper recorded to")
+	account := fs.String("account", cmp.Or(os.Getenv("PAPER_ACCOUNT_ID"), config.DefaultAccountID), "paper account `id`")
 	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil {
@@ -42,58 +45,53 @@ func replay(args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		return fail(2, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
-	r, money, _, code, err := paperRunner(strategyPath, stderr)
+	r, code, err := paperRunner(strategyPath, stderr)
 	if err != nil {
 		return fail(code, err)
 	}
 	var sum totals
-	err = runner.Replay(context.Background(), r, stepsDir(*dir, money), money.InitialCapital, func(res runner.Result) {
+	err = runner.Replay(context.Background(), r, stepsDir(*dir, *account), func(res runner.Result) {
 		printEvents(stdout, res.Events)
 		sum.add(res)
 		if res.Err != nil {
 			fmt.Fprintf(stdout, "step %s failed: %v\n", res.Start.Format(time.RFC3339), res.Err)
 		}
 	})
-	if err != nil {
+	if errors.Is(err, runner.ErrDiverged) {
+		return fail(1, err)
+	} else if err != nil {
 		return fail(2, err)
 	}
 	fmt.Fprintln(stdout, sum)
 	return 0
 }
 
-// paperRunner sets up what bot paper and bot replay share: the strategy, its
-// SHA-256 and the money settings. With an error comes the exit code.
-func paperRunner(strategyPath string, log io.Writer) (runner.Runner, config.Paper, [32]byte, int, error) {
-	var none runner.Runner
+// paperRunner sets up what bot paper and bot replay share. With an error
+// comes the exit code.
+func paperRunner(strategyPath string, log io.Writer) (runner.Runner, int, error) {
 	strategyPath = cmp.Or(strategyPath, os.Getenv("STRATEGY_PATH"))
 	if strategyPath == "" {
-		return none, config.Paper{}, [32]byte{}, 2, errors.New("give --strategy or set STRATEGY_PATH")
-	}
-	money, err := config.PaperFromEnv(os.Getenv)
-	if err != nil {
-		return none, config.Paper{}, [32]byte{}, 2, err
+		return runner.Runner{}, 2, errors.New("give --strategy or set STRATEGY_PATH")
 	}
 	s, sum, err := strategy.Load(strategyPath)
 	var inv *strategy.InvalidError
 	if errors.As(err, &inv) { // its reason names no values
-		return none, config.Paper{}, sum, 1, fmt.Errorf("strategy file: %w", err)
+		return runner.Runner{}, 1, fmt.Errorf("strategy file: %w", err)
 	} else if err != nil {
-		return none, config.Paper{}, sum, 2, err
+		return runner.Runner{}, 2, err
 	}
 	if s.MinHistoryCandles > runner.Windows {
-		return none, config.Paper{}, sum, 1, fmt.Errorf("the strategy needs more than the %d candles read at a boundary", runner.Windows)
+		return runner.Runner{}, 1, fmt.Errorf("the strategy needs more than the %d candles read at a boundary", runner.Windows)
 	}
-	return runner.Runner{
-		Strategy: s,
-		Rules:    paper.Rules{Leverage: money.Leverage, MarginFraction: money.MarginFraction, FeeRate: money.FeeRate},
-		Settle:   paperSettle,
-		Log:      log,
-	}, money, sum, 0, nil
+	if _, err := candles.Build12H(nil, s.CandleStartHourUTC); err != nil {
+		return runner.Runner{}, 1, err
+	}
+	return runner.Runner{Strategy: s, StrategySHA256: hex.EncodeToString(sum[:]), Settle: paperSettle, Log: log}, 0, nil
 }
 
 // stepsDir is where the steps of an account are recorded.
-func stepsDir(snapshots string, money config.Paper) string {
-	return filepath.Join(snapshots, "paper", money.AccountID)
+func stepsDir(snapshots, account string) string {
+	return filepath.Join(snapshots, "paper", account)
 }
 
 // printEvents prints one line per event. The output shows directions and

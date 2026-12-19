@@ -23,16 +23,16 @@ func exampleRunner(t *testing.T, clock settle.Clock) Runner {
 		t.Fatal(err)
 	}
 	return Runner{
-		MarketID: 7,
-		Strategy: example,
-		Rules:    paper.Rules{Leverage: 2, MarginFraction: 0.5, FeeRate: 0.001},
-		Settle:   settle.Rule{Delay: 5 * time.Second, Retry: 5 * time.Second, Limit: 15 * time.Minute, Clock: clock},
-		Log:      io.Discard,
+		MarketID:       7,
+		Strategy:       example,
+		StrategySHA256: "dummy",
+		Rules:          paper.Rules{Leverage: 2, MarginFraction: 0.5, FeeRate: 0.001},
+		Settle:         settle.Rule{Delay: 5 * time.Second, Retry: 5 * time.Second, Limit: 15 * time.Minute, Clock: clock},
+		Log:            io.Discard,
 	}
 }
 
 func TestReplayRepeatsTheSteps(t *testing.T) {
-	const capital = 10000
 	start := b0.Add(-90 * time.Minute)
 	e := &exchange{t: start}
 	requests := 0
@@ -48,7 +48,7 @@ func TestReplayRepeatsTheSteps(t *testing.T) {
 	api := Lighter{BaseURL: "http://lighter.test/api/v1", Transport: e}
 
 	var want []Result
-	s := NewState(capital, start)
+	s := fresh(start)
 	for e.t.Before(b0.Add(50 * time.Hour)) {
 		if e.t.After(b0.Add(20*time.Hour)) && e.t.Before(b0.Add(25*time.Hour)) {
 			e.t = b0.Add(25 * time.Hour) // asleep over 04:00
@@ -68,14 +68,14 @@ func TestReplayRepeatsTheSteps(t *testing.T) {
 	var got []Result
 	for range 2 {
 		got = nil
-		if err := Replay(t.Context(), exampleRunner(t, nil), root, capital, func(res Result) { got = append(got, res) }); err != nil {
+		if err := Replay(t.Context(), exampleRunner(t, nil), root, func(res Result) { got = append(got, res) }); err != nil {
 			t.Fatal(err)
 		}
 		if len(got) != len(want) {
 			t.Fatalf("replayed %d steps, want %d", len(got), len(want))
 		}
 		for i := range got {
-			if g, w := got[i], want[i]; !g.Start.Equal(w.Start) || g.State != w.State || !reflect.DeepEqual(g.Events, w.Events) || (g.Err == nil) != (w.Err == nil) {
+			if g, w := got[i], want[i]; !g.Start.Equal(w.Start) || !g.State.Equal(w.State) || !reflect.DeepEqual(g.Events, w.Events) || (g.Err == nil) != (w.Err == nil) {
 				t.Errorf("step %v:\n got %+v %q %v\nwant %+v %q %v", w.Start, g.State, summary(g.Events), g.Err, w.State, summary(w.Events), w.Err)
 			}
 		}
@@ -104,34 +104,91 @@ func TestReadStepLeavesOutRateLimits(t *testing.T) {
 	}
 }
 
+// record takes n hourly steps and returns their directories.
+func record(t *testing.T, root string, n int) []string {
+	t.Helper()
+	e, s := &exchange{t: b0.Add(time.Hour + 5*time.Minute)}, held()
+	var dirs []string
+	for range n {
+		dirs = append(dirs, filepath.Join(root, e.t.Format(stepLayout)))
+		next, _, keep, err := exampleRunner(t, e).Recorded(t.Context(), root, Lighter{BaseURL: "http://lighter.test/other/path", Transport: e}, e.t, s)
+		if err == nil {
+			err = keep()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, e.t = next, e.t.Truncate(time.Hour).Add(time.Hour+5*time.Minute)
+	}
+	return dirs
+}
+
 func TestReplayRefuses(t *testing.T) {
-	step := b0.Format(stepLayout)
+	remove := func(name string) func(*testing.T, []string) {
+		return func(t *testing.T, dirs []string) {
+			if err := os.RemoveAll(filepath.Join(dirs[1], name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	change := func(name, old, new string) func(*testing.T, []string) {
+		return func(t *testing.T, dirs []string) {
+			file := filepath.Join(dirs[1], name)
+			data, err := os.ReadFile(file)
+			if err != nil || !strings.Contains(string(data), old) {
+				t.Fatalf("no %q in %s, %v", old, file, err)
+			}
+			if err := os.WriteFile(file, []byte(strings.ReplaceAll(string(data), old, new)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	tests := []struct {
-		name, dir, body, want string
+		name   string
+		damage func(*testing.T, []string)
+		steps  int // replayed before it stops
+		want   string
+		is     error
 	}{
-		{"no steps", "", "", "no recorded steps"},
-		{"only a step that was not kept", step + ".partial", "", "no recorded steps"},
-		{"a damaged file", step, "{", "line 1"},
-		{"no market", step, `{"path": "/candles", "query": "a=b"}`, "names no market"},
+		{"a missing step", remove(""), 1, "a recording is missing", ErrDiverged},
+		{"a missing response", remove("2026-01-02.jsonl"), 1, "ends in another state", ErrDiverged},
+		{"a changed response", change("2026-01-02.jsonl", "0.5", "0.6"), 1, "ends in another state", ErrDiverged},
+		{"a damaged response", change("2026-01-02.jsonl", "{", ""), 1, "line 1", nil},
+		{"no record", remove(stepFile), 1, "no such file", os.ErrNotExist},
+		{"a damaged record", change(stepFile, "{", ""), 1, stepFile, nil},
+		{"another strategy", change(stepFile, `"StrategySHA256":"dummy"`, `"StrategySHA256":"other"`), 1, "another strategy", nil},
+		{"nothing was kept", func(t *testing.T, dirs []string) {
+			for _, dir := range dirs {
+				if err := os.Rename(dir, dir+partial); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}, 0, "no recorded steps", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
-			if tt.dir != "" {
-				if err := os.Mkdir(filepath.Join(root, tt.dir), 0o700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(root, tt.dir, "2026-01-02.jsonl"), []byte(tt.body), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			err := Replay(t.Context(), exampleRunner(t, nil), root, 1, func(Result) { t.Error("a step was replayed") })
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("error = %v, want it to contain %q", err, tt.want)
+			tt.damage(t, record(t, root, 3))
+			steps := 0
+			err := Replay(t.Context(), exampleRunner(t, nil), root, func(Result) { steps++ })
+			if err == nil || !strings.Contains(err.Error(), tt.want) || tt.is != nil && !errors.Is(err, tt.is) || steps != tt.steps {
+				t.Errorf("error = %v after %d steps, want it to contain %q after %d", err, steps, tt.want, tt.steps)
 			}
 		})
 	}
-	if err := Replay(t.Context(), exampleRunner(t, nil), filepath.Join(t.TempDir(), "none"), 1, nil); !errors.Is(err, os.ErrNotExist) {
+	if err := Replay(t.Context(), exampleRunner(t, nil), filepath.Join(t.TempDir(), "none"), nil); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("error = %v, want not exist", err)
+	}
+}
+
+// The account's settings may change between two steps.
+func TestReplayUsesTheRecordedSettings(t *testing.T) {
+	root := t.TempDir()
+	record(t, root, 2)
+	r := exampleRunner(t, nil)
+	r.Rules, r.MarketID = paper.Rules{}, 0
+	steps := 0
+	if err := Replay(t.Context(), r, root, func(Result) { steps++ }); err != nil || steps != 2 {
+		t.Errorf("Replay = %v after %d steps", err, steps)
 	}
 }
