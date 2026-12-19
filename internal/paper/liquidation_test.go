@@ -79,3 +79,13 @@ func TestLiquidate(t *testing.T) {
 		})
 	}
 }
+
+func TestLiquidateAtThePriceItself(t *testing.T) {
+	for _, direction := range []int{1, -1} {
+		a := levered(direction)
+		price := a.LiquidationPrice(rules())
+		if _, _, done := a.Liquidate(rules(), price, price, t0); !done {
+			t.Errorf("direction %d: not liquidated at exactly %v", direction, price)
+		}
+	}
+}
