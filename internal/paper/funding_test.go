@@ -1,6 +1,7 @@
 package paper
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ func TestPayFunding(t *testing.T) {
 		{"short receives", position(-1), time.Hour, 0.5, -2, 102, true},
 		{"long receives", position(1), time.Hour, -0.5, -2, 102, true},
 		{"short pays", position(-1), time.Hour, -0.5, 2, 98, true},
+		{"a short with nothing to pay", position(-1), time.Hour, 0, 0, 100, true},
 		{"just after the open", position(1), time.Second, 0.5, 2, 98, true},
 		{"at the open", position(1), 0, 0.5, 0, 100, false},
 		{"before the open", position(1), -time.Hour, 0.5, 0, 100, false},
@@ -40,7 +42,7 @@ func TestPayFunding(t *testing.T) {
 			if tt.paid {
 				want = FundingEvent{At: at, OpenedAt: t0, LongPays: tt.longPays, Payment: tt.payment, Wallet: tt.wallet}
 			}
-			if event != want {
+			if event != want || math.Signbit(event.Payment) != (tt.payment < 0) {
 				t.Errorf("event = %+v, want %+v", event, want)
 			}
 		})
