@@ -62,7 +62,7 @@ func TestReplayRepeatsTheSteps(t *testing.T) {
 			s = next
 			want = append(want, Result{Start: now, State: s, Events: events, Err: err})
 		}
-		_ = e.WaitUntil(t.Context(), Next(s, 16, e.t, err != nil))
+		_ = e.WaitUntil(t.Context(), r.Next(s, e.t, err != nil))
 	}
 
 	var got []Result
@@ -89,6 +89,18 @@ func TestReplayRepeatsTheSteps(t *testing.T) {
 		if !strings.Contains(strings.Join(all, "\n"), part) {
 			t.Errorf("no %q in the run:\n%s", part, strings.Join(all, "\n"))
 		}
+	}
+}
+
+// After a 429 the client pauses on the system clock. A replay must not.
+func TestReadStepLeavesOutRateLimits(t *testing.T) {
+	dir := t.TempDir()
+	body := `{"path": "/a", "status": 429}` + "\n" + `{"path": "/b", "status": 200}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "2026-01-02.jsonl"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readStep(dir); err != nil || len(got) != 1 || got[0].Path != "/b" {
+		t.Errorf("readStep = %+v, %v; want only /b", got, err)
 	}
 }
 

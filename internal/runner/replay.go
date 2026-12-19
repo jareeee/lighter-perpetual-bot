@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -83,7 +84,8 @@ func Replay(ctx context.Context, r Runner, root string, capital float64, each fu
 }
 
 // readStep reads the responses of one step in order. A step over midnight
-// has two files.
+// has two files. Rate limits are left out: the client would pause for them in
+// real time, and the read after them is what counted.
 func readStep(dir string) ([]snapshot.Snapshot, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	if err != nil {
@@ -97,6 +99,7 @@ func readStep(dir string) ([]snapshot.Snapshot, error) {
 		}
 		all = append(all, part...)
 	}
+	all = slices.DeleteFunc(all, func(s snapshot.Snapshot) bool { return s.Status == http.StatusTooManyRequests })
 	return all, nil
 }
 
