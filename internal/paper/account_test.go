@@ -45,7 +45,7 @@ func TestRoundTrip(t *testing.T) {
 			if want := (Position{Direction: tt.direction, Quantity: 10, Entry: 100, OpenedAt: t0}); a.Position != want || !near(a.Wallet, tt.openWallet) {
 				t.Errorf("after the open: %+v, want %+v and wallet %v", a, want, tt.openWallet)
 			}
-			if want := (Fill{Opened, t0, tt.direction, 10, 100, 0, 1000 - tt.openWallet, a.Wallet}); open != want {
+			if want := (Fill{Opened, t0, t0, tt.direction, 10, 100, 0, 1000 - tt.openWallet, a.Wallet}); open != want {
 				t.Errorf("open fill = %+v, want %+v", open, want)
 			}
 			if got := a.Value(tt.exit); !near(got, tt.openWallet+tt.pnl) {
