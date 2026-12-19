@@ -25,7 +25,7 @@ import (
 // ledger is the part of store.Store that bot paper uses.
 type ledger interface {
 	Lock(ctx context.Context, id string) error
-	Account(ctx context.Context, id string, capital float64, now time.Time) (paper.State, error)
+	Account(ctx context.Context, id string, marketID int, capital float64, now time.Time) (paper.State, error)
 	Write(ctx context.Context, id, strategySHA256 string, before, after paper.State, events []paper.Events) error
 	Broken() bool
 	Close(ctx context.Context) error
@@ -100,13 +100,8 @@ func paperUntil(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if _, err := snapshot.NewRecorder(steps, nil); err != nil {
 		return fail(2, err)
 	}
-	b := &book{url: url, id: money.AccountID, strategy: r.StrategySHA256, log: stderr}
-	defer b.close()
-	if err := b.open(ctx); errors.Is(err, store.ErrLocked) {
-		return fail(1, err)
-	} else if err != nil {
-		return fail(2, err)
-	}
+	// The market comes before the database: the lookup can wait out a long
+	// outage, and a connection or a new account would grow old meanwhile.
 	// The strategy names the market as ETHUSDT, Lighter by the base asset.
 	client := lighter.New(*baseURL, &http.Client{Timeout: 10 * time.Second}, requestInterval)
 	r.MarketID, err = retryWhile(ctx, stderr, marketRetry, lighter.Transient, func() (int, error) {
@@ -116,13 +111,18 @@ func paperUntil(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return fail(1, err)
 	}
 
-	// The account comes after the market: a new one should not be hours old at
-	// its first step because Lighter was out of reach.
-	state, err := b.ledger.Account(ctx, money.AccountID, money.InitialCapital, paperClock.Now().Truncate(time.Hour))
+	b := &book{url: url, id: money.AccountID, strategy: r.StrategySHA256, log: stderr}
+	defer b.close()
+	if err := b.open(ctx); errors.Is(err, store.ErrLocked) {
+		return fail(1, err)
+	} else if err != nil {
+		return fail(2, err)
+	}
+	state, err := b.ledger.Account(ctx, money.AccountID, r.MarketID, money.InitialCapital, paperClock.Now().Truncate(time.Hour))
 	if err != nil {
 		return fail(1, err)
 	}
-	if err := r.Recover(steps, state); err != nil {
+	if err := runner.Recover(steps, state); err != nil {
 		return fail(1, err)
 	}
 
@@ -157,7 +157,8 @@ func (b *book) open(ctx context.Context) error {
 		if err = l.Lock(ctx, b.id); !errors.Is(err, store.ErrLocked) || try == 5 {
 			break
 		}
-		if settle.WaitUntil(ctx, time.Now().Add(storeRetry/30)) != nil {
+		if end := settle.WaitUntil(ctx, time.Now().Add(storeRetry/30)); end != nil {
+			err = end
 			break
 		}
 	}

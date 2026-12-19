@@ -37,7 +37,7 @@ func next(errs *[]error) error {
 
 func (l *fakeLedger) Lock(context.Context, string) error { return next(&l.lock) }
 
-func (l *fakeLedger) Account(_ context.Context, _ string, capital float64, now time.Time) (paper.State, error) {
+func (l *fakeLedger) Account(_ context.Context, _ string, _ int, capital float64, now time.Time) (paper.State, error) {
 	l.state = paper.State{Account: paper.Account{Wallet: capital}, CheckedTo: now}
 	return l.state, nil
 }
@@ -133,6 +133,7 @@ func TestPaperThenReplay(t *testing.T) {
 }
 
 func TestPaperUsage(t *testing.T) {
+	url := fakeLighter(t, nil)
 	tests := []struct {
 		name   string
 		args   []string
@@ -159,7 +160,7 @@ func TestPaperUsage(t *testing.T) {
 				t.Setenv(tt.unset, "")
 			}
 			var stdout, stderr bytes.Buffer
-			if got := run(append([]string{"paper", "--snapshots", t.TempDir()}, tt.args...), &stdout, &stderr); got != tt.want || !strings.Contains(stderr.String(), tt.stderr) {
+			if got := run(append([]string{"paper", "--url", url, "--snapshots", t.TempDir()}, tt.args...), &stdout, &stderr); got != tt.want || !strings.Contains(stderr.String(), tt.stderr) {
 				t.Errorf("exit code = %d, want %d; stderr: %s", got, tt.want, &stderr)
 			}
 		})
@@ -211,3 +212,14 @@ func TestBookSave(t *testing.T) {
 }
 
 var _ settle.Clock = stopClock{}
+
+func TestBookOpenInterrupted(t *testing.T) {
+	l := &fakeLedger{lock: []error{store.ErrLocked, store.ErrLocked}}
+	useLedger(t, l)
+	storeRetry = time.Hour
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := (&book{log: io.Discard}).open(ctx); !errors.Is(err, context.Canceled) || l.closed != 1 {
+		t.Errorf("open = %v after %d closes, want canceled after 1", err, l.closed)
+	}
+}

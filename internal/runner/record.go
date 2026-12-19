@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -61,9 +62,17 @@ func (r Runner) Recorded(ctx context.Context, root string, api Lighter, now time
 		if err := r.writeRecord(filepath.Join(dir+partial, stepFile), s, next); err != nil {
 			return s, nil, nil, err // what cannot be replayed is not done
 		}
+		// Postgres survives a power loss, so what it stores must not be ahead
+		// of the recording.
+		if err := syncDir(dir + partial); err != nil {
+			return s, nil, nil, fmt.Errorf("recording the step: %w", err)
+		}
 	}
 	return next, events, func() error {
 		if err := os.Rename(dir+partial, dir); err != nil {
+			return fmt.Errorf("keeping the recorded step: %w", err)
+		}
+		if err := sync(root); err != nil {
 			return fmt.Errorf("keeping the recorded step: %w", err)
 		}
 		return nil
@@ -99,4 +108,26 @@ func readRecord(dir string) (stepRecord, error) {
 		return rec, fmt.Errorf("%s: %w", filepath.Join(dir, stepFile), err)
 	}
 	return rec, nil
+}
+
+// syncDir writes dir and the files in it through to the disk.
+func syncDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := sync(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return sync(dir)
+}
+
+func sync(name string) error {
+	f, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
 }

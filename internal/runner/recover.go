@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,9 +19,8 @@ import (
 // If the process ended between storing its last step and keeping the
 // recording, Recover keeps it now. It is an error if the recordings end in
 // another state: they are of another account with the same id, for example one
-// in a database that was deleted. So is another market, whose prices would
-// value the position wrong.
-func (r Runner) Recover(root string, s paper.State) error {
+// in a database that was deleted.
+func Recover(root string, s paper.State) error {
 	entries, err := os.ReadDir(root) // sorted by name
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -40,17 +40,15 @@ func (r Runner) Recover(root string, s paper.State) error {
 		}
 		rec, err := readRecord(filepath.Join(root, name))
 		if err != nil {
-			return err
+			return fmt.Errorf("a recorded step cannot be read: %w; %s", err, remedy(root))
 		}
 		last, loose = &rec, nil
-	}
-	if last != nil && last.MarketID != r.MarketID {
-		return fmt.Errorf("the account traded market %d until now, and the strategy is for market %d: use a new account", last.MarketID, r.MarketID)
 	}
 	if last != nil && last.After.Equal(s) {
 		return nil
 	}
-	for _, dir := range loose {
+	// The newest first: a step that was not stored may have been taken again.
+	for _, dir := range slices.Backward(loose) {
 		rec, err := readRecord(dir + partial)
 		if err != nil {
 			continue // it was cut short before it could be stored
@@ -60,7 +58,11 @@ func (r Runner) Recover(root string, s paper.State) error {
 		}
 	}
 	if last != nil {
-		return fmt.Errorf("the recordings in %s do not end where the stored account is: use a new account, or move them away", root)
+		return fmt.Errorf("the recordings do not end where the stored account is; %s", remedy(root))
 	}
 	return nil
+}
+
+func remedy(root string) string {
+	return fmt.Sprintf("use a new account, or move %s away: the account then goes on, and a replay starts from here", root)
 }
