@@ -20,7 +20,7 @@ import (
 	"github.com/jareeee/lighter-perpetual-bot/internal/paper"
 )
 
-var start = time.Date(2026, 1, 2, 3, 4, 5, 678901000, time.UTC)
+var start = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 
 // testURL returns the URL of an empty schema that lasts as long as the test.
 // It is not read from DATABASE_URL, which may be the bot's own database.
@@ -167,14 +167,17 @@ func TestNewAccount(t *testing.T) {
 		}
 	}
 	capital := math.Nextafter(1000.1, 2000) // needs all 17 digits
-	want := Account{Account: paper.Account{Wallet: capital}, CheckedTo: start}
-	local := start.Add(999 * time.Nanosecond).In(time.FixedZone("", 7*3600))
+	want := paper.State{Account: paper.Account{Wallet: capital}, CheckedTo: start}
+	if _, err := s.Account(t.Context(), "a", capital, start.Add(time.Microsecond)); err == nil {
+		t.Error("a start that is not on the hour was accepted")
+	}
+	local := start.In(time.FixedZone("", 7*3600))
 	if got, err := s.Account(t.Context(), "a", capital, local); err != nil || got != want {
 		t.Errorf("created %+v, %v; want %+v", got, err, want)
 	}
 	// Once it exists, neither the capital nor the time matters.
 	for _, other := range []float64{5, math.NaN()} {
-		if got, err := open(t, url).Account(t.Context(), "a", other, start.Add(time.Hour)); err != nil || got != want {
+		if got, err := open(t, url).Account(t.Context(), "a", other, start.Add(time.Minute)); err != nil || got != want {
 			t.Errorf("reloaded %+v, %v; want %+v", got, err, want)
 		}
 	}
@@ -189,9 +192,9 @@ func TestAccountWithPosition(t *testing.T) {
 	if _, err := s.Account(t.Context(), "a", 1000, start); err != nil {
 		t.Fatal(err)
 	}
-	opened, checked := start.Add(time.Hour), start.Add(2*time.Hour)
+	opened, checked := start.Add(time.Hour+123456*time.Microsecond), start.Add(2*time.Hour)
 	x := 0.1
-	want := Account{
+	want := paper.State{
 		Account:      paper.Account{Wallet: x + 0.2, Position: paper.Position{Direction: -1, Quantity: x * 3, Entry: 2000 + x, OpenedAt: opened}},
 		CheckedTo:    checked,
 		LastBoundary: opened,
@@ -210,7 +213,6 @@ func TestConstraints(t *testing.T) {
 	if _, err := s.Account(t.Context(), "a", 1000, start); err != nil {
 		t.Fatal(err)
 	}
-	sha := strings.Repeat("0", 64)
 	tests := []struct {
 		name       string
 		sql        string
