@@ -47,7 +47,9 @@ type Snapshot struct {
 type Recorder struct {
 	dir  string
 	next http.RoundTripper
-	now  func() time.Time
+	// Now gives each snapshot its FetchedAt. It is time.Now unless changed
+	// before the first request.
+	Now func() time.Time
 
 	mu sync.Mutex // one line at a time
 }
@@ -69,7 +71,7 @@ func NewRecorder(dir string, next http.RoundTripper) (*Recorder, error) {
 	if err := errors.Join(f.Close(), os.Remove(f.Name())); err != nil {
 		return nil, fmt.Errorf("snapshot: %w", err)
 	}
-	return &Recorder{dir: dir, next: next, now: time.Now}, nil
+	return &Recorder{dir: dir, next: next, Now: time.Now}, nil
 }
 
 // RoundTrip sends the request and records the response before returning it.
@@ -86,7 +88,7 @@ func (r *Recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("snapshot: read body: %w", err)
 	}
 	s := Snapshot{
-		FetchedAt: r.now().UTC(),
+		FetchedAt: r.Now().UTC(),
 		Path:      req.URL.Path,
 		Query:     req.URL.RawQuery,
 		Status:    resp.StatusCode,

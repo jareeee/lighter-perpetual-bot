@@ -45,7 +45,7 @@ func TestRecordThenReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.now = func() time.Time { return day.Add(5 * time.Hour).In(time.FixedZone("", -8*3600)) }
+	rec.Now = func() time.Time { return day.Add(5 * time.Hour).In(time.FixedZone("", -8*3600)) }
 	srv := candleServer(t)
 	var live [][]lighter.Candle
 	for range 2 {
@@ -143,7 +143,7 @@ func TestPartialLineCostsOneSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.now = func() time.Time { return day }
+	rec.Now = func() time.Time { return day }
 	srv := candleServer(t)
 	file := filepath.Join(dir, "2025-01-10.jsonl")
 	if _, err := fetch(t, srv.URL, rec); err != nil {

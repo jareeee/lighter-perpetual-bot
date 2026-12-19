@@ -9,6 +9,9 @@ import (
 	"strconv"
 )
 
+// DefaultAccountID is the paper account if PAPER_ACCOUNT_ID is not set.
+const DefaultAccountID = "paper-eth"
+
 // Paper is the paper engine's money settings.
 type Paper struct {
 	AccountID      string  // PAPER_ACCOUNT_ID, default "paper-eth"
@@ -58,7 +61,7 @@ func PaperFromEnv(getenv func(string) string) (Paper, error) {
 
 	p := Paper{AccountID: getenv("PAPER_ACCOUNT_ID")}
 	if p.AccountID == "" {
-		p.AccountID = "paper-eth"
+		p.AccountID = DefaultAccountID
 	}
 	if !accountID.MatchString(p.AccountID) {
 		errs = append(errs, errors.New("config: PAPER_ACCOUNT_ID must be 1 to 64 characters from a-z, 0-9 and -"))

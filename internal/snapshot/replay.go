@@ -15,6 +15,10 @@ var ErrNotRecorded = errors.New("snapshot: no recorded response")
 // Replayer is an http.RoundTripper that answers from recorded responses
 // and never uses the network.
 type Replayer struct {
+	// Served, if set, is called with each response before it is returned.
+	// A replay sets its clock by it.
+	Served func(Snapshot)
+
 	mu   sync.Mutex
 	left map[string][]Snapshot // by path and query
 }
@@ -45,6 +49,9 @@ func (r *Replayer) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	s := r.left[key][0]
 	r.left[key] = r.left[key][1:]
+	if r.Served != nil {
+		r.Served(s)
+	}
 
 	header := http.Header{}
 	for name, v := range s.Header {

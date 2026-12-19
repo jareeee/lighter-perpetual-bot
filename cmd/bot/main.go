@@ -18,6 +18,9 @@ Commands:
           strategy's input checks on them. Prints no prediction or direction.
           bot fetch [--wait] [--strategy FILE] [--snapshots DIR]
           It takes the newest boundary. With --wait it waits for the next one.
+  replay  Run the paper engine again on the responses that bot paper recorded,
+          without the network, print its trades and check them.
+          bot replay [--strategy FILE] [--snapshots DIR] [--account ID]
   probe-settle
           Measure how long Lighter's 4h candle keeps changing after it ends.
           bot probe-settle [--boundaries 6] [--snapshots data/snapshots]
@@ -41,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return verify(args[1:], stdout, stderr)
 	case "fetch":
 		return fetch(args[1:], stdout, stderr)
+	case "replay":
+		return replay(args[1:], stdout, stderr)
 	case "probe-settle":
 		return probeSettle(args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":

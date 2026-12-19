@@ -38,6 +38,8 @@ type Runner struct {
 	Client   *lighter.Client
 	MarketID int
 	Strategy strategy.Strategy
+	// StrategySHA256 names the strategy in the recordings.
+	StrategySHA256 string
 	// Rules has the bot's money settings. Its Market is read at each step.
 	Rules  paper.Rules
 	Settle settle.Rule // its Clock is the runner's, and must be set
