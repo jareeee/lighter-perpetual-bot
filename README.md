@@ -72,9 +72,9 @@ go run ./cmd/bot paper
 - It decides at each boundary (04:00 and 16:00 UTC) and applies funding and the liquidation check 5 minutes after each hour, until interrupted. A restart goes on where it stopped.
 - The computer must be awake at a boundary, or within 15 minutes after it. Otherwise the boundary is missed and an open position stays open.
 - `PAPER_INITIAL_CAPITAL` counts only when the account is new. For a new account, use a new `PAPER_ACCOUNT_ID`.
-- Only one process can run an account.
+- Only one process can run an account. The recordings of its steps must fit the database: to start over with an empty database, use a new `PAPER_ACCOUNT_ID` or move `<snapshots>/paper/<account id>/` away.
 - The output shows directions and money. **Do not share it.**
-- Exit codes: `0` interrupted, `1` the strategy file is invalid, the account is in use or a step could not be stored, `2` usage, settings, or no database.
+- Exit codes: `0` interrupted, `1` the strategy file is invalid, the account or the market cannot be used, or a step could not be stored, `2` usage, settings, or no database.
 
 ## Running the paper engine again: `bot replay`
 

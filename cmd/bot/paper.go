@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,10 +13,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jareeee/lighter-perpetual-bot/internal/config"
 	"github.com/jareeee/lighter-perpetual-bot/internal/lighter"
 	"github.com/jareeee/lighter-perpetual-bot/internal/paper"
 	"github.com/jareeee/lighter-perpetual-bot/internal/runner"
 	"github.com/jareeee/lighter-perpetual-bot/internal/settle"
+	"github.com/jareeee/lighter-perpetual-bot/internal/snapshot"
 	"github.com/jareeee/lighter-perpetual-bot/internal/store"
 )
 
@@ -48,8 +49,8 @@ var (
 const storeTimeout = 30 * time.Second
 
 // paperTrade runs the paper engine until interrupted. Exit codes: 0
-// interrupted, 1 the strategy is invalid, the account is in use or a step
-// could not be stored, 2 usage, settings or no database.
+// interrupted, 1 the strategy is invalid, the account or the market cannot be
+// used or a step could not be stored, 2 usage, settings or no database.
 func paperTrade(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -69,7 +70,7 @@ func paperUntil(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return 2
 	}
 	fail := func(code int, err error) int {
-		if ctx.Err() != nil {
+		if errors.Is(err, context.Canceled) {
 			fmt.Fprintln(stderr, "bot paper: interrupted")
 			return 0
 		}
@@ -79,26 +80,32 @@ func paperUntil(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if fs.NArg() > 0 {
 		return fail(2, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
-	r, money, sum, code, err := paperRunner(strategyPath, stderr)
+	money, err := config.PaperFromEnv(os.Getenv)
+	if err != nil {
+		return fail(2, err)
+	}
+	r, code, err := paperRunner(strategyPath, stderr)
 	if err != nil {
 		return fail(code, err)
 	}
+	r.Rules = paper.Rules{Leverage: money.Leverage, MarginFraction: money.MarginFraction, FeeRate: money.FeeRate}
 	r.Settle.Clock = paperClock
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
 		return fail(2, errors.New("set DATABASE_URL"))
 	}
 
-	b := &book{url: url, id: money.AccountID, strategy: hex.EncodeToString(sum[:]), log: stderr}
+	// Find out now that the responses cannot be recorded, not at each step.
+	steps := stepsDir(*dir, money.AccountID)
+	if _, err := snapshot.NewRecorder(steps, nil); err != nil {
+		return fail(2, err)
+	}
+	b := &book{url: url, id: money.AccountID, strategy: r.StrategySHA256, log: stderr}
 	defer b.close()
 	if err := b.open(ctx); errors.Is(err, store.ErrLocked) {
 		return fail(1, err)
 	} else if err != nil {
 		return fail(2, err)
-	}
-	state, err := b.ledger.Account(ctx, money.AccountID, money.InitialCapital, paperClock.Now().Truncate(time.Hour))
-	if err != nil {
-		return fail(1, err)
 	}
 	// The strategy names the market as ETHUSDT, Lighter by the base asset.
 	client := lighter.New(*baseURL, &http.Client{Timeout: 10 * time.Second}, requestInterval)
@@ -109,9 +116,19 @@ func paperUntil(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return fail(1, err)
 	}
 
+	// The account comes after the market: a new one should not be hours old at
+	// its first step because Lighter was out of reach.
+	state, err := b.ledger.Account(ctx, money.AccountID, money.InitialCapital, paperClock.Now().Truncate(time.Hour))
+	if err != nil {
+		return fail(1, err)
+	}
+	if err := r.Recover(steps, state); err != nil {
+		return fail(1, err)
+	}
+
 	fmt.Fprintf(stdout, "paper account %s  strategy %s…\n", money.AccountID, b.strategy[:hashPrefix])
 	api := runner.Lighter{BaseURL: *baseURL, Timeout: 10 * time.Second, Interval: requestInterval}
-	err = r.Live(ctx, stepsDir(*dir, money), api, state, b.save, func(res runner.Result, wake time.Time) {
+	err = r.Live(ctx, steps, api, state, b.save, func(res runner.Result, wake time.Time) {
 		printEvents(stdout, res.Events)
 		if res.Err != nil {
 			fmt.Fprintf(stderr, "step %s failed: %v\n", res.Start.Format(time.RFC3339), res.Err)

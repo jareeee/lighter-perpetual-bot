@@ -118,6 +118,14 @@ func TestPaperThenReplay(t *testing.T) {
 		t.Errorf("%d writes and %d closes, want one of each", l.writes, l.closed)
 	}
 
+	// The fake ledger starts a new account each time. The recordings are of
+	// the one before.
+	paperClock = stopClock{now.Add(time.Hour), cancel}
+	stderr.Reset()
+	if got := paperUntil(t.Context(), []string{"--strategy", mainStrategy, "--snapshots", dir, "--url", srv.URL}, &stdout, &stderr); got != 1 || !strings.Contains(stderr.String(), "do not end where") {
+		t.Errorf("another account: exit code %d; stderr: %s", got, &stderr)
+	}
+
 	stdout.Reset()
 	if got := run([]string{"replay", "--strategy", mainStrategy, "--snapshots", dir}, &stdout, &stderr); got != 0 || !strings.HasPrefix(stdout.String(), step+"steps 1 (0 failed)") {
 		t.Errorf("replay: exit code %d, stdout %q", got, &stdout)
@@ -138,6 +146,7 @@ func TestPaperUsage(t *testing.T) {
 		{"extra argument", []string{"now"}, "", nil, nil, 2, "unexpected argument"},
 		{"no leverage", nil, "PAPER_LEVERAGE", nil, nil, 2, "PAPER_LEVERAGE is not set"},
 		{"no database", nil, "DATABASE_URL", nil, nil, 2, "set DATABASE_URL"},
+		{"snapshots not writable", []string{"--snapshots", writeTemp(t, "file", "")}, "", nil, nil, 2, "snapshot"},
 		{"cannot connect", nil, "", nil, []error{errors.New("refused")}, 2, "refused"},
 		{"account in use", nil, "", []error{store.ErrLocked, store.ErrLocked, store.ErrLocked, store.ErrLocked, store.ErrLocked}, nil, 1, "another process"},
 	}
@@ -150,7 +159,7 @@ func TestPaperUsage(t *testing.T) {
 				t.Setenv(tt.unset, "")
 			}
 			var stdout, stderr bytes.Buffer
-			if got := run(append([]string{"paper"}, tt.args...), &stdout, &stderr); got != tt.want || !strings.Contains(stderr.String(), tt.stderr) {
+			if got := run(append([]string{"paper", "--snapshots", t.TempDir()}, tt.args...), &stdout, &stderr); got != tt.want || !strings.Contains(stderr.String(), tt.stderr) {
 				t.Errorf("exit code = %d, want %d; stderr: %s", got, tt.want, &stderr)
 			}
 		})

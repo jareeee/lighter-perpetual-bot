@@ -25,7 +25,7 @@ func TestLive(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	root := t.TempDir()
-	stored := NewState(10000, start)
+	stored := fresh(start)
 	var saved, live, replayed []string
 	err := exampleRunner(t, e).Live(ctx, root, Lighter{BaseURL: "http://lighter.test/api/v1", Transport: e}, stored,
 		func(_ context.Context, before, after paper.State, events []paper.Events) error {
@@ -57,7 +57,7 @@ func TestLive(t *testing.T) {
 		strings.Count(all, "pay") != 13 || !strings.Contains(all, "decided 16h") {
 		t.Errorf("steps = %q", all)
 	}
-	if err := Replay(t.Context(), exampleRunner(t, nil), root, 10000, func(res Result) { replayed = append(replayed, summary(res.Events)) }); err != nil {
+	if err := Replay(t.Context(), exampleRunner(t, nil), root, func(res Result) { replayed = append(replayed, summary(res.Events)) }); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(saved, live) || !reflect.DeepEqual(saved, replayed) {
