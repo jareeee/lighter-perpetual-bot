@@ -18,6 +18,10 @@ Commands:
           strategy's input checks on them. Prints no prediction or direction.
           bot fetch [--wait] [--strategy FILE] [--snapshots DIR]
           It takes the newest boundary. With --wait it waits for the next one.
+  paper   Trade the strategy on paper, with Lighter's live prices and no orders.
+          Runs until interrupted and keeps the account in $DATABASE_URL.
+          bot paper [--strategy FILE] [--snapshots DIR]
+          The PAPER_* variables have the money settings (see .env.example).
   replay  Run the paper engine again on the responses that bot paper recorded,
           without the network, and print its trades and a summary.
           bot replay [--strategy FILE] [--snapshots DIR]
@@ -45,6 +49,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return verify(args[1:], stdout, stderr)
 	case "fetch":
 		return fetch(args[1:], stdout, stderr)
+	case "paper":
+		return paperTrade(args[1:], stdout, stderr)
 	case "replay":
 		return replay(args[1:], stdout, stderr)
 	case "probe-settle":

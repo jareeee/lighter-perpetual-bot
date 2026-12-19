@@ -79,6 +79,13 @@ func (s *Store) Close(ctx context.Context) error {
 	return s.conn.Close(ctx)
 }
 
+// Broken reports whether the connection is gone, for example because the
+// server restarted or the computer slept. A new Store can then try again what
+// failed. If it is not, the failure would only repeat itself.
+func (s *Store) Broken() bool {
+	return s.conn.IsClosed()
+}
+
 // Account loads the account. If it does not exist, it is created with
 // capital and checked up to now, which must be a full hour: the engine goes
 // on from there hour by hour. Both are used only for a new account.
