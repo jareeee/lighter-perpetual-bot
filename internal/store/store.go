@@ -1,0 +1,141 @@
+// Package store keeps the paper engine's accounts in Postgres.
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"net"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/jareeee/lighter-perpetual-bot/internal/paper"
+)
+
+// Account is an account as stored.
+type Account struct {
+	paper.Account           // wallet and open position
+	CheckedTo     time.Time // funding and liquidation are processed up to here
+	LastBoundary  time.Time // the newest boundary handled, zero if none yet
+}
+
+// Store is one connection to the database, not a pool, because a lock on an
+// account belongs to the connection that took it. It is not safe for
+// concurrent use.
+type Store struct {
+	conn *pgx.Conn
+}
+
+// Open connects to the database and migrates it. Its errors never hold the
+// URL or any part of it.
+func Open(ctx context.Context, url string) (*Store, error) {
+	// pgx would take an empty URL as the local default database.
+	if url == "" {
+		return nil, errors.New("store: the database URL is empty")
+	}
+	config, err := pgx.ParseConfig(url)
+	if err != nil {
+		// The error holds the URL, and hides a password only if it can
+		// tell where the password is.
+		return nil, errors.New("store: the database URL is not valid")
+	}
+	conn, err := pgx.ConnectConfig(ctx, config)
+	if err != nil {
+		return nil, connectError(ctx, err)
+	}
+	all, err := migrations()
+	if err == nil {
+		err = migrate(ctx, conn, all)
+	}
+	if err != nil {
+		_ = conn.Close(ctx) // the first error says more
+		return nil, err
+	}
+	return &Store{conn: conn}, nil
+}
+
+// connectError says why a connection failed without the parts of the URL
+// that pgx puts in the error. A password with a "/" in it can end up as the
+// port or the database name, so those are not safe to show either.
+func connectError(ctx context.Context, err error) error {
+	const text = "store: cannot connect to the database"
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: %w", text, ctx.Err())
+	}
+	var refused *pgconn.PgError
+	if errors.As(err, &refused) {
+		return fmt.Errorf("%s: the server refused with SQLSTATE %s", text, refused.Code)
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return fmt.Errorf("%s: the host name did not resolve", text)
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return fmt.Errorf("%s: %w", text, errno)
+	}
+	return errors.New(text)
+}
+
+// Close closes the connection.
+func (s *Store) Close(ctx context.Context) error {
+	return s.conn.Close(ctx)
+}
+
+// Account loads the account, creating it with capital at now if it does not
+// exist. capital is used only for a new account.
+func (s *Store) Account(ctx context.Context, id string, capital float64, now time.Time) (Account, error) {
+	account, err := s.load(ctx, id)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return account, err
+	}
+	if !(capital > 0) || math.IsInf(capital, 0) {
+		return Account{}, errors.New("store: the initial capital is not a positive number")
+	}
+	// Postgres keeps whole microseconds.
+	now = now.Truncate(time.Microsecond)
+	// Another process may have created it since the load; then that one counts.
+	_, err = s.conn.Exec(ctx, `
+		INSERT INTO accounts (id, initial_capital, wallet, checked_to, created_at)
+		VALUES ($1, $2, $2, $3, $3)
+		ON CONFLICT (id) DO NOTHING`, id, capital, now)
+	if err != nil {
+		var refused *pgconn.PgError
+		if errors.As(err, &refused) {
+			// Not wrapped: its details hold the whole row, capital included.
+			return Account{}, fmt.Errorf("store: creating the account: %s", refused.Error())
+		}
+		return Account{}, fmt.Errorf("store: creating the account: %w", err)
+	}
+	return s.load(ctx, id)
+}
+
+// load reads an account and its open position. The error wraps
+// pgx.ErrNoRows if there is no such account.
+func (s *Store) load(ctx context.Context, id string) (Account, error) {
+	var a Account
+	var lastBoundary, openedAt *time.Time
+	var direction *int
+	var quantity, entry *float64
+	err := s.conn.QueryRow(ctx, `
+		SELECT a.wallet, a.checked_to, a.last_boundary, p.direction, p.quantity, p.entry, p.opened_at
+		FROM accounts a
+		LEFT JOIN positions p ON p.account_id = a.id AND p.closed_at IS NULL
+		WHERE a.id = $1`, id).
+		Scan(&a.Wallet, &a.CheckedTo, &lastBoundary, &direction, &quantity, &entry, &openedAt)
+	if err != nil {
+		return Account{}, fmt.Errorf("store: loading the account: %w", err)
+	}
+	a.CheckedTo = a.CheckedTo.UTC()
+	if lastBoundary != nil {
+		a.LastBoundary = lastBoundary.UTC()
+	}
+	if openedAt != nil {
+		a.Position = paper.Position{Direction: *direction, Quantity: *quantity, Entry: *entry, OpenedAt: openedAt.UTC()}
+	}
+	return a, nil
+}

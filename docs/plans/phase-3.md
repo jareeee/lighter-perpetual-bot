@@ -70,7 +70,7 @@ These follow the Python paper trader unless Lighter differs, as the user confirm
 | 3d | `feat/paper-funding` | Funding payments over a position's life, keyed per hour | 3c |
 | 3e | `feat/paper-liquidation` | Liquidation price and check on mark and candle extremes, liquidation close | 3c |
 | 3f | `feat/paper-step` | The engine step: boundary (close, decide, open) and hourly (funding, liquidation); events out, no I/O, time passed in | 3d, 3e |
-| 3g | `feat/store-schema` | Postgres migrations and a pgx store for the tables above. Both CI test jobs get a Postgres service; locally the store tests skip when `DATABASE_URL` is unset, in CI they fail | 3c |
+| 3g | `feat/store-schema` | Postgres migrations and a pgx store for the tables above. Both CI test jobs get a Postgres service; locally the store tests skip when `TEST_DATABASE_URL` is unset, in CI they fail (not `DATABASE_URL`, so a test can never touch the bot's own database) | 3c |
 | 3h | `feat/store-engine` | Write a step's events in one transaction, idempotent by event key; advisory lock | 3f, 3g |
 | 3i | `feat/paper-cli` | `bot paper`: the loop that reads Lighter, settles, evaluates, steps and stores | 3h |
 | 3j | `feat/replay-cli` | `bot replay`: the engine over a snapshot directory with an in-memory store | 3f |
