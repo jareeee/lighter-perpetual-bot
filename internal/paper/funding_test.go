@@ -25,6 +25,7 @@ func TestPayFunding(t *testing.T) {
 		{"long receives", position(1), time.Hour, -0.5, -2, 102, true},
 		{"short pays", position(-1), time.Hour, -0.5, 2, 98, true},
 		{"a short with nothing to pay", position(-1), time.Hour, 0, 0, 100, true},
+		{"a long with nothing to pay", position(1), time.Hour, math.Copysign(0, -1), 0, 100, true},
 		{"just after the open", position(1), time.Second, 0.5, 2, 98, true},
 		{"at the open", position(1), 0, 0.5, 0, 100, false},
 		{"before the open", position(1), -time.Hour, 0.5, 0, 100, false},
