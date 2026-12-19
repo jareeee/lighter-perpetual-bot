@@ -21,6 +21,13 @@ type State struct {
 	LastBoundary time.Time
 }
 
+// Equal reports whether two states are the same, in any time zone.
+func (s State) Equal(o State) bool {
+	return s.Wallet == o.Wallet && s.CheckedTo.Equal(o.CheckedTo) && s.LastBoundary.Equal(o.LastBoundary) &&
+		s.Position.Direction == o.Position.Direction && s.Position.Quantity == o.Position.Quantity &&
+		s.Position.Entry == o.Position.Entry && s.Position.OpenedAt.Equal(o.Position.OpenedAt)
+}
+
 // Hour is what happened to the market in one full hour.
 type Hour struct {
 	Start     time.Time

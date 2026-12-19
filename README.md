@@ -60,15 +60,16 @@ go run ./cmd/bot fetch --strategy examples/strategy.example.json
 
 ## Running the paper engine again: `bot replay`
 
-`bot replay` runs the paper engine on the responses that `bot paper` recorded in `<snapshots>/paper/<account id>/`, one directory per step. It uses no network and no database, prints every event and ends with a summary. With the same strategy and `PAPER_*` settings (see [`.env.example`](.env.example)) it repeats the original run exactly, and two replays print the same bytes.
+`bot replay` takes the steps of `bot paper` again, from what it recorded in `<snapshots>/paper/<account id>/`, one directory per step: the responses, the money settings, and the account before and after. It uses no network and no database, prints every event and ends with a summary. Two replays print the same bytes.
 
 ```sh
-go run ./cmd/bot replay --strategy examples/strategy.example.json
+go run ./cmd/bot replay --strategy examples/strategy.example.json --account paper-eth
 ```
 
-- It starts a new account at the first recorded step, so keep all of an account's steps.
-- The output shows directions and money. **Do not share it.**
-- Exit codes: `0` done, `1` the strategy file is invalid, `2` usage, settings, or recordings that cannot be read.
+- It checks every step against the recorded account and stops at the first difference, such as a missing recording.
+- It needs the strategy file that the steps were recorded with. After a change of strategy, start a new account.
+- The output shows directions and money. **Do not share it, nor the recordings.**
+- Exit codes: `0` the same as recorded, `1` a difference, or the strategy file is invalid, `2` usage, another strategy, or recordings that cannot be read.
 
 ## Development
 

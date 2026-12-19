@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,47 +26,25 @@ func TestReplayUsage(t *testing.T) {
 	tests := []struct {
 		name   string
 		args   []string
-		unset  string
 		want   int
 		stderr string
 	}{
-		{"help", []string{"--help"}, "", 0, "-snapshots"},
-		{"extra argument", []string{"now"}, "", 2, "unexpected argument"},
-		{"no strategy", nil, "", 2, "STRATEGY_PATH"},
-		{"no capital", []string{"--strategy", mainStrategy}, "PAPER_INITIAL_CAPITAL", 2, "PAPER_INITIAL_CAPITAL is not set"},
-		{"no such file", []string{"--strategy", "/nope.json"}, "", 2, "no such file"},
-		{"invalid strategy", []string{"--strategy", writeTemp(t, "s.json", "{}")}, "", 1, "invalid_strategy"},
-		{"nothing recorded", []string{"--strategy", mainStrategy}, "", 2, "no such file"},
+		{"help", []string{"--help"}, 0, "-snapshots"},
+		{"extra argument", []string{"now"}, 2, "unexpected argument"},
+		{"no strategy", nil, 2, "STRATEGY_PATH"},
+		{"start hour off the 4h grid", []string{"--strategy", writeTemp(t, "s.json", strings.NewReplacer(`"candle_start_hour_utc": 16`, `"candle_start_hour_utc": 17`, `[4, 16]`, `[5, 17]`).Replace(read(t, mainStrategy)))}, 1, "cannot be built"},
+		{"no such file", []string{"--strategy", "/nope.json"}, 2, "no such file"},
+		{"invalid strategy", []string{"--strategy", writeTemp(t, "s.json", "{}")}, 1, "invalid_strategy"},
+		{"nothing recorded", []string{"--strategy", mainStrategy}, 2, "no such file"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.unset != "" {
-				t.Setenv(tt.unset, "")
-			}
 			var stdout, stderr bytes.Buffer
 			args := append([]string{"replay", "--snapshots", t.TempDir()}, tt.args...)
 			if got := run(args, &stdout, &stderr); got != tt.want || !strings.Contains(stderr.String(), tt.stderr) {
 				t.Errorf("exit code = %d, want %d; stderr: %s", got, tt.want, &stderr)
 			}
 		})
-	}
-}
-
-// A step without a single response is replayed as the failure it was.
-func TestReplayOfAnOutage(t *testing.T) {
-	paperEnv(t)
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "paper", "dummy", "20260102T060500.000000000Z"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	var stdout, stderr bytes.Buffer
-	if got := run([]string{"replay", "--strategy", mainStrategy, "--snapshots", dir}, &stdout, &stderr); got != 0 {
-		t.Fatalf("exit code = %d; stderr: %s", got, &stderr)
-	}
-	for _, want := range []string{"step 2026-01-02T06:05:00Z failed: ", "steps 1 (1 failed)  trades 0  liquidations 0  pnl 0  fees 0  funding paid 0  wallet 1000  equity 1000\n"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Errorf("stdout = %q, want it to contain %q", &stdout, want)
-		}
 	}
 }
 
