@@ -26,7 +26,10 @@ func (a Account) PayFunding(f lighter.Funding) (Account, FundingEvent, bool) {
 	}
 	payment := p.Quantity * f.LongPays
 	if p.Direction < 0 {
-		payment = 0 - payment // unlike -payment, never -0
+		payment = -payment
+	}
+	if payment == 0 {
+		payment = 0 // not -0
 	}
 	a.Wallet = settle(a.Wallet, 0, payment)
 	return a, FundingEvent{At: f.Time, OpenedAt: p.OpenedAt, LongPays: f.LongPays, Payment: payment, Wallet: a.Wallet}, true

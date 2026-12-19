@@ -139,3 +139,33 @@ func TestRuleValidate(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// jumpClock is a clock that does not wait.
+type jumpClock struct{ t time.Time }
+
+func (c *jumpClock) Now() time.Time { return c.t }
+
+func (c *jumpClock) WaitUntil(_ context.Context, t time.Time) error {
+	if t.After(c.t) {
+		c.t = t
+	}
+	return nil
+}
+
+// A boundary long past settles by its own clock, without waiting.
+func TestRuleUsesItsClock(t *testing.T) {
+	boundary := time.Date(2025, 1, 10, 4, 0, 0, 0, time.UTC)
+	clock := &jumpClock{boundary}
+	r := rule
+	r.Clock = clock
+	start := time.Now()
+	got, err := r.Candle(t.Context(), func(ctx context.Context, _ time.Time) (lighter.Candle, time.Time, error) {
+		return candle(110, 5), clock.t, ctx.Err()
+	}, boundary)
+	if err != nil || got != candle(110, 5) {
+		t.Errorf("Candle = %+v, %v", got, err)
+	}
+	if after := clock.t.Sub(boundary); after != 7*time.Second || time.Since(start) > time.Second {
+		t.Errorf("decided %v after the boundary in %v, want 7s at once", after, time.Since(start))
+	}
+}
