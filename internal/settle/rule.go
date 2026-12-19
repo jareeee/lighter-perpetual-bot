@@ -21,7 +21,27 @@ type Rule struct {
 	// Limit is how long after the boundary the candle must have settled. A
 	// decision made later is no longer the strategy's decision.
 	Limit time.Duration
+	// Clock is nil for the system clock. A replay brings its own.
+	Clock Clock
 }
+
+// Clock tells the time and waits. A replay of recorded responses uses one
+// that jumps, so it makes the same decisions without the waiting.
+type Clock interface {
+	Now() time.Time
+	// WaitUntil returns at t, or earlier with ctx's error if ctx ends.
+	WaitUntil(ctx context.Context, t time.Time) error
+}
+
+// SystemClock is the computer's wall clock.
+type SystemClock struct{}
+
+// Now returns the time without the monotonic reading, which stops while the
+// computer sleeps.
+func (SystemClock) Now() time.Time { return now() }
+
+// WaitUntil is the function WaitUntil.
+func (SystemClock) WaitUntil(ctx context.Context, t time.Time) error { return WaitUntil(ctx, t) }
 
 // Validate checks that the rule can work: it needs time for two reads, the
 // second one included.
@@ -42,10 +62,15 @@ func (r Rule) Candle(ctx context.Context, read ReadFunc, boundary time.Time) (li
 	if err := r.Validate(); err != nil {
 		return lighter.Candle{}, err
 	}
+	clock := r.Clock
+	if clock == nil {
+		clock = SystemClock{}
+	}
 	deadline := boundary.Add(r.Limit)
 	// A read must not outlast the limit, for example in the client's pause
-	// after a rate limit.
-	readCtx, cancel := context.WithDeadline(ctx, deadline)
+	// after a rate limit. A context runs on the system clock, so it gets the
+	// time left rather than the deadline.
+	readCtx, cancel := context.WithTimeout(ctx, deadline.Sub(clock.Now()))
 	defer cancel()
 
 	var previous lighter.Candle
@@ -53,13 +78,13 @@ func (r Rule) Candle(ctx context.Context, read ReadFunc, boundary time.Time) (li
 	var lastErr error
 	reads := 0
 	for next := boundary.Add(r.Delay); !next.After(deadline); {
-		if err := WaitUntil(ctx, next); err != nil {
+		if err := clock.WaitUntil(ctx, next); err != nil {
 			return lighter.Candle{}, err
 		}
-		next = now().Add(r.Retry)
+		next = clock.Now().Add(r.Retry)
 		// The computer may have slept, so look at the clock again here and
 		// after the read.
-		if now().After(deadline) {
+		if clock.Now().After(deadline) {
 			break
 		}
 		candle, at, err := read(readCtx, boundary)
@@ -67,7 +92,7 @@ func (r Rule) Candle(ctx context.Context, read ReadFunc, boundary time.Time) (li
 			return lighter.Candle{}, ctx.Err()
 		}
 		lastErr = err
-		if now().After(deadline) {
+		if clock.Now().After(deadline) {
 			break
 		}
 		if err != nil {
