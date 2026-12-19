@@ -52,7 +52,8 @@ const (
 type Fill struct {
 	Action    Action
 	At        time.Time
-	Direction int // of the position, not of the order
+	OpenedAt  time.Time // which position
+	Direction int       // of the position, not of the order
 	Quantity  float64
 	Price     float64
 	PnL       float64 // from the price alone, before fees; 0 on an open
@@ -136,7 +137,7 @@ func (a Account) Close(r Rules, price float64, at time.Time) (Account, Fill, err
 }
 
 func (a Account) fill(action Action, p Position, price, pnl, fee float64, at time.Time) Fill {
-	return Fill{Action: action, At: at, Direction: p.Direction, Quantity: p.Quantity, Price: price, PnL: pnl, Fee: fee, Wallet: a.Wallet}
+	return Fill{Action: action, At: at, OpenedAt: p.OpenedAt, Direction: p.Direction, Quantity: p.Quantity, Price: price, PnL: pnl, Fee: fee, Wallet: a.Wallet}
 }
 
 // settle books a gain and a cost. A wallet cannot go below 0: on Lighter the
