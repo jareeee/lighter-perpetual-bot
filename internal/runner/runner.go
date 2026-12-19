@@ -53,17 +53,20 @@ type Runner struct {
 func (r Runner) Step(ctx context.Context, now time.Time, s paper.State) (paper.State, []paper.Events, error) {
 	newest := candles.WindowOpen(now, r.Strategy.CandleStartHourUTC)
 	var events []paper.Events
-	first := newest // a new account has missed nothing
-	if !s.LastBoundary.IsZero() {
-		first = s.LastBoundary.Add(evaluate.Interval)
+	// From the last boundary in terms of this strategy, should it decide at
+	// other hours than the one before it.
+	first := candles.WindowOpen(s.LastBoundary, r.Strategy.CandleStartHourUTC).Add(evaluate.Interval)
+	isNew := s.LastBoundary.IsZero()
+	if isNew { // the first one since the account was made, that moment included
+		first = candles.WindowOpen(s.CheckedTo.Add(-1), r.Strategy.CandleStartHourUTC).Add(evaluate.Interval)
 	}
 	for b := first; !b.After(newest); b = b.Add(evaluate.Interval) {
 		if !now.After(b.Add(r.Settle.Limit)) {
 			next, ev, err := r.boundary(ctx, s, b)
 			return next, append(events, ev...), err
 		}
-		if s.LastBoundary.IsZero() {
-			continue
+		if isNew && b.Equal(s.CheckedTo) {
+			continue // the account was made in the hour after it, too late for it
 		}
 		next, ev, err := s.Decide(r.Rules, paper.Decision{Boundary: b, Reason: ReasonMissed})
 		if err != nil {
@@ -78,11 +81,19 @@ func (r Runner) Step(ctx context.Context, now time.Time, s paper.State) (paper.S
 	return next, append(events, ev), nil
 }
 
-// Next is when to take the next step, after one that ended now in state s:
-// at the next boundary, or before it when an hour's funding is due. After a
-// failure it leaves some time, but never misses the boundary.
-func Next(s paper.State, startHour int, now time.Time, failed bool) time.Time {
-	boundary := candles.WindowOpen(now, startHour).Add(evaluate.Interval)
+// Next is when to take the next step, after one that ended now in state s: at
+// the next boundary, or before it when an hour's funding is due. A boundary
+// that came while the step ran is due at once. After a failure it leaves some
+// time, but never misses the boundary.
+func (r Runner) Next(s paper.State, now time.Time, failed bool) time.Time {
+	newest := candles.WindowOpen(now, r.Strategy.CandleStartHourUTC)
+	if newest.After(s.LastBoundary) && !newest.Before(s.CheckedTo) && !now.After(newest.Add(r.Settle.Limit)) {
+		if failed {
+			return now.Add(r.Settle.Retry)
+		}
+		return now
+	}
+	boundary := newest.Add(evaluate.Interval)
 	hour := s.CheckedTo.Add(time.Hour + hourDelay)
 	if again := now.Add(hourDelay); failed && hour.Before(again) {
 		hour = again
@@ -93,10 +104,14 @@ func Next(s paper.State, startHour int, now time.Time, failed bool) time.Time {
 	return boundary
 }
 
-// hourly applies the full hours up to now and checks the mark.
+// hourly applies the full hours up to now and checks the mark. It leaves the
+// time from the next boundary on to that.
 func (r Runner) hourly(ctx context.Context, s paper.State, now time.Time) (paper.State, paper.Events, error) {
 	end := now.Truncate(time.Hour)
 	deadline := now.Add(r.Settle.Limit)
+	if b := candles.WindowOpen(now, r.Strategy.CandleStartHourUTC).Add(evaluate.Interval); b.Before(deadline) {
+		deadline = b
+	}
 	prices, err := r.prices(ctx, deadline, end)
 	if err != nil {
 		return s, paper.Events{}, err
@@ -194,10 +209,15 @@ func (r Runner) since(ctx context.Context, deadline, start, end time.Time) (pape
 	if err != nil || !start.Before(end) {
 		return rules, nil, err
 	}
-	fundings, err := retry(ctx, r, deadline, func(ctx context.Context) ([]lighter.Funding, error) {
-		return r.Client.Fundings(ctx, r.MarketID, start, end)
-	})
-	if err != nil {
+	payments := map[int64]lighter.Funding{}
+	if _, err := retry(ctx, r, deadline, func(ctx context.Context) (struct{}, error) {
+		clear(payments)
+		list, err := r.Client.Fundings(ctx, r.MarketID, start, end)
+		for _, f := range list {
+			payments[f.Time.Unix()] = f
+		}
+		return struct{}{}, err
+	}); err != nil {
 		return rules, nil, err
 	}
 	hours, err := retry(ctx, r, deadline, func(ctx context.Context) ([]paper.Hour, error) {
@@ -205,20 +225,39 @@ func (r Runner) since(ctx context.Context, deadline, start, end time.Time) (pape
 		if err != nil {
 			return nil, err
 		}
-		if want := int(end.Sub(start) / time.Hour); len(ranges) != want || len(fundings) != want {
-			return nil, fmt.Errorf("got %d candles and %d payments for %d hours", len(ranges), len(fundings), want)
-		}
-		hours := make([]paper.Hour, len(ranges))
-		for i, c := range ranges { // Advance checks that the times match
-			hours[i] = paper.Hour{Start: c.OpenTime, Low: c.Low, High: c.High, Funding: fundings[i]}
-		}
-		return hours, nil
+		return r.join(start, end, ranges, payments)
 	})
 	return rules, hours, err
 }
 
+// join puts each hour's candle and payment together. What is missing may come
+// later, unless the hour after it is over too: one hole in Lighter's data,
+// for example after a halt, must not stop the engine for good.
+func (r Runner) join(start, end time.Time, ranges []lighter.Candle, payments map[int64]lighter.Funding) ([]paper.Hour, error) {
+	candles := map[int64]lighter.Candle{}
+	for _, c := range ranges {
+		candles[c.OpenTime.Unix()] = c
+	}
+	var hours []paper.Hour
+	for at := start; at.Before(end); at = at.Add(time.Hour) {
+		over := at.Add(time.Hour)
+		candle, traded := candles[at.Unix()]
+		payment, paid := payments[over.Unix()]
+		if !traded || !paid {
+			if !over.Before(end) {
+				return nil, fmt.Errorf("the hour from %s is not complete: candle %t, payment %t", at.Format(time.RFC3339), traded, paid)
+			}
+			r.logf("WARNING: Lighter has a hole in the hour from %s, counted as none: candle %t, payment %t", at.Format(time.RFC3339), traded, paid)
+			payment.Time = over
+		}
+		hours = append(hours, paper.Hour{Start: at, Low: candle.Low, High: candle.High, NoTrades: !traded, Funding: payment})
+	}
+	return hours, nil
+}
+
 // retry calls read until it succeeds or the deadline passes. It goes on
-// after any failure, because the next try may work.
+// after any failure, because the next try may work. Its error is a context
+// error only if ctx itself ended.
 func retry[T any](ctx context.Context, r Runner, deadline time.Time, read func(context.Context) (T, error)) (T, error) {
 	clock := r.Settle.Clock
 	var zero T
@@ -243,7 +282,7 @@ func retry[T any](ctx context.Context, r Runner, deadline time.Time, read func(c
 		}
 	}
 	if last != nil {
-		return zero, fmt.Errorf("the limit passed; the last read failed: %w", last)
+		return zero, fmt.Errorf("the limit passed; the last read failed: %s", last.Error())
 	}
 	return zero, errors.New("the limit passed")
 }

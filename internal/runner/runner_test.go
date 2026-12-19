@@ -97,11 +97,16 @@ func (e *exchange) RoundTrip(req *http.Request) (*http.Response, error) {
 // step takes one step at the exchange's time.
 func step(t *testing.T, e *exchange, s paper.State) (paper.State, []paper.Events, error) {
 	t.Helper()
+	e.log = nil
+	return testRunner(t, e).Step(t.Context(), e.t, s)
+}
+
+func testRunner(t *testing.T, e *exchange) Runner {
+	t.Helper()
 	example, _, err := strategy.Load("../../examples/strategy.example.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.log = nil
 	return Runner{
 		Client:   lighter.New("http://lighter.test", &http.Client{Transport: e}, 0),
 		MarketID: 7,
@@ -109,7 +114,7 @@ func step(t *testing.T, e *exchange, s paper.State) (paper.State, []paper.Events
 		Rules:    paper.Rules{Leverage: 2, MarginFraction: 0.5},
 		Settle:   settle.Rule{Delay: 5 * time.Second, Retry: 5 * time.Second, Limit: 15 * time.Minute, Clock: e},
 		Log:      io.Discard,
-	}.Step(t.Context(), e.t, s)
+	}
 }
 
 func fresh(at time.Time) paper.State {
@@ -167,6 +172,14 @@ func TestStep(t *testing.T) {
 		{"nothing new", held(), b0.Add(30 * time.Minute), nil, "", b0, b0},
 		{"the outgoing position pays at the boundary", checkedTo(held(), b1.Add(-time.Hour)), b1, nil, "pay 5, close +1 10, open +1 9.99, decided 16h", b1, b1},
 		{"late, but within the limit", checkedTo(held(), b1), b1.Add(14 * time.Minute), nil, "close +1 10, open +1 10, decided 16h", b1, b1},
+		{"a new account that slept past two", fresh(b1.Add(-time.Hour)), b1.Add(13 * time.Hour), nil,
+			"decided 16h missed, decided 04h missed", b1.Add(13 * time.Hour), b1.Add(12 * time.Hour)},
+		{"a new account, too late for this one", fresh(b1), b1.Add(20 * time.Minute), nil, "", b1, time.Time{}},
+		{"from a strategy with other hours", func() paper.State {
+			s := checkedTo(held(), b1)
+			s.LastBoundary = b1.Add(-4 * time.Hour)
+			return s
+		}(), b1, nil, "close +1 10, open +1 10, decided 16h", b1, b1},
 		{"too late", checkedTo(held(), b1), b1.Add(16 * time.Minute), nil, "decided 16h missed", b1, b1},
 		{"two missed, then one in time", checkedTo(held(), b1.Add(24*time.Hour)), b1.Add(24 * time.Hour), nil,
 			"decided 16h missed, decided 04h missed, close +1 10, open +1 10, decided 16h", b1.Add(24 * time.Hour), b1.Add(24 * time.Hour)},
@@ -223,10 +236,13 @@ func TestDecisionPrice(t *testing.T) {
 func TestStepFails(t *testing.T) {
 	// The missed boundary is still recorded when the hours cannot be read.
 	at := b0.Add(12*time.Hour + 20*time.Minute)
-	e := &exchange{t: at, fail: func(string, map[string]string, time.Time) error { return errors.New("offline") }}
+	e := &exchange{t: at, fail: func(string, map[string]string, time.Time) error { return context.DeadlineExceeded }}
 	got, events, err := step(t, e, held())
 	if err == nil || summary(events) != "decided 16h missed" || !got.LastBoundary.Equal(b0.Add(12*time.Hour)) || !got.CheckedTo.Equal(b0) {
 		t.Errorf("got %+v, %q, %v", got, summary(events), err)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error = %v, which looks as if the run had ended", err)
 	}
 	if waited := e.t.Sub(at); waited < 15*time.Minute || waited > 16*time.Minute {
 		t.Errorf("gave up after %v, want about 15m", waited)
@@ -247,7 +263,7 @@ func TestStepInterrupted(t *testing.T) {
 
 func TestNext(t *testing.T) {
 	b1 := b0.Add(12 * time.Hour)
-	state := func(checkedTo time.Time) paper.State { return paper.State{CheckedTo: checkedTo} }
+	state := func(checkedTo time.Time) paper.State { return paper.State{CheckedTo: checkedTo, LastBoundary: b0} }
 	tests := []struct {
 		name      string
 		checkedTo time.Time
@@ -259,11 +275,14 @@ func TestNext(t *testing.T) {
 		{"the boundary comes first", b1.Add(-time.Hour), b1.Add(-30 * time.Minute), false, b1},
 		{"again after a failure", b0, b0.Add(65 * time.Minute), true, b0.Add(70 * time.Minute)},
 		{"a failure just before the boundary", b1.Add(-3 * time.Hour), b1.Add(-time.Minute), true, b1},
+		{"the boundary came during the step", b1.Add(-time.Hour), b1.Add(time.Second), false, b1.Add(time.Second)},
+		{"the boundary came during a failure", b1.Add(-2 * time.Hour), b1.Add(12 * time.Minute), true, b1.Add(12*time.Minute + 5*time.Second)},
+		{"too late for the boundary", b1, b1.Add(16 * time.Minute), false, b1.Add(65 * time.Minute)},
 		{"behind without a failure", b0, b0.Add(3 * time.Hour), false, b0.Add(65 * time.Minute)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Next(state(tt.checkedTo), 16, tt.now, tt.failed); !got.Equal(tt.want) {
+			if got := testRunner(t, nil).Next(state(tt.checkedTo), tt.now, tt.failed); !got.Equal(tt.want) {
 				t.Errorf("Next = %v, want %v", got, tt.want)
 			}
 		})
@@ -298,7 +317,9 @@ func TestReadsAgain(t *testing.T) {
 	}{
 		{"nothing wrong", func(*exchange) {}, 4 * time.Second},
 		{"prices from before the hour", once("/orderBookDetails", func(_ *exchange, body string) (string, time.Duration) { return body, 10 * time.Minute }), 10 * time.Second},
-		{"a candle is missing", once("/candles", without), 10 * time.Second},
+		{"the newest candle is missing", once("/candles", func(_ *exchange, body string) (string, time.Duration) {
+			return body[:strings.LastIndex(body, ",{")] + "]}", 0
+		}), 10 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -313,17 +334,21 @@ func TestReadsAgain(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a payment is missing for good", func(t *testing.T) {
-		e := &exchange{t: at, edit: func(path, body string) (string, time.Duration) {
-			if strings.HasSuffix(path, "/fundings") {
-				return without(nil, body)
+	// The middle hour of three stays incomplete, but the one after it is there.
+	for path, want := range map[string]string{"/fundings": "pay 5, pay 0, pay 5", "/candles": "pay 5, pay 5, pay 5"} {
+		t.Run("a hole in "+path, func(t *testing.T) {
+			e := &exchange{t: at, edit: func(p, body string) (string, time.Duration) {
+				if strings.HasSuffix(p, path) {
+					return without(nil, body)
+				}
+				return body, 0
+			}}
+			got, events, err := step(t, e, held())
+			if err != nil || summary(events) != want || !got.CheckedTo.Equal(b0.Add(3*time.Hour)) {
+				t.Errorf("got %+v, %q, %v; want %q", got, summary(events), err, want)
 			}
-			return body, 0
-		}}
-		if got, events, err := step(t, e, held()); err == nil || events != nil || got != held() {
-			t.Errorf("got %+v, %q, %v; want an error and nothing done", got, summary(events), err)
-		}
-	})
+		})
+	}
 	t.Run("a price from before the close settled", func(t *testing.T) {
 		e := &exchange{t: b0}
 		once("/orderBookDetails", func(_ *exchange, body string) (string, time.Duration) { return body, 3 * time.Second })(e)
@@ -351,4 +376,13 @@ func TestReadsAgain(t *testing.T) {
 			t.Errorf("got %q, %v; want no decision an hour late", summary(events), err)
 		}
 	})
+}
+
+// A step that starts just before a boundary gives way to it.
+func TestHourlyEndsAtTheBoundary(t *testing.T) {
+	b1 := b0.Add(12 * time.Hour)
+	e := &exchange{t: b1.Add(-3 * time.Minute), fail: func(string, map[string]string, time.Time) error { return errors.New("offline") }}
+	if _, _, err := step(t, e, held()); err == nil || e.t.After(b1.Add(10*time.Second)) {
+		t.Errorf("error %v at %v, want a failure by %v", err, e.t, b1)
+	}
 }

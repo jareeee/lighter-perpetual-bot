@@ -25,6 +25,7 @@ type State struct {
 type Hour struct {
 	Start     time.Time
 	Low, High float64         // of the trades: Lighter has no mark history
+	NoTrades  bool            // Low and High are not set
 	Funding   lighter.Funding // the payment at the hour's end
 }
 
@@ -86,11 +87,13 @@ func (s State) Advance(r Rules, hours []Hour, mark Mark) (State, Events, error) 
 			return s, Events{}, fmt.Errorf("paper: want the hour from %s, got %s with the payment at %s",
 				next.CheckedTo.Format(time.RFC3339), h.Start.Format(time.RFC3339), h.Funding.Time.Format(time.RFC3339))
 		}
-		if !(h.Low > 0 && h.Low <= h.High) || math.IsInf(h.High, 0) || math.IsNaN(h.Funding.LongPays) || math.IsInf(h.Funding.LongPays, 0) {
+		if !h.NoTrades && !(h.Low > 0 && h.Low <= h.High) || math.IsInf(h.High, 0) || math.IsNaN(h.Funding.LongPays) || math.IsInf(h.Funding.LongPays, 0) {
 			return s, Events{}, fmt.Errorf("paper: the hour from %s has the range %v to %v and the payment %v",
 				h.Start.Format(time.RFC3339), h.Low, h.High, h.Funding.LongPays)
 		}
-		next.liquidate(r, h.Low, h.High, end, &ev)
+		if !h.NoTrades {
+			next.liquidate(r, h.Low, h.High, end, &ev)
+		}
 		var paid FundingEvent
 		var ok bool
 		if next.Account, paid, ok = next.PayFunding(h.Funding); ok {
