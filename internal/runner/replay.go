@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -56,7 +57,8 @@ func Replay(ctx context.Context, r Runner, root string, capital float64, each fu
 		if err != nil {
 			return err
 		}
-		if r.MarketID, err = marketID(recorded); err != nil {
+		var base string
+		if base, r.MarketID, err = target(recorded); err != nil {
 			return fmt.Errorf("replay: step %s: %w", entry.Name(), err)
 		}
 		if steps++; steps == 1 {
@@ -65,7 +67,7 @@ func Replay(ctx context.Context, r Runner, root string, capital float64, each fu
 		clock := &replayClock{start}
 		replayer := snapshot.NewReplayer(recorded)
 		replayer.Served = func(s snapshot.Snapshot) { _ = clock.WaitUntil(ctx, s.FetchedAt) }
-		r.Client = lighter.New("http://replay.invalid/api/v1", &http.Client{Transport: replayer}, 0)
+		r.Client = lighter.New("http://replay.invalid"+base, &http.Client{Transport: replayer}, 0)
 		r.Settle.Clock = clock
 		next, events, err := r.Step(ctx, start, s)
 		if ctx.Err() != nil {
@@ -98,20 +100,22 @@ func readStep(dir string) ([]snapshot.Snapshot, error) {
 	return all, nil
 }
 
-// marketID finds the market that the recorded requests were for.
-func marketID(recorded []snapshot.Snapshot) (int, error) {
+// target finds the API's base path and the market that the recorded requests
+// were for.
+func target(recorded []snapshot.Snapshot) (base string, marketID int, err error) {
 	if len(recorded) == 0 {
-		return 0, nil // only a missed boundary, or Lighter was out of reach
+		return "", 0, nil // only a missed boundary, or Lighter was out of reach
 	}
-	q, err := url.ParseQuery(recorded[0].Query)
+	first := recorded[0]
+	q, err := url.ParseQuery(first.Query)
 	if err != nil {
-		return 0, errors.New("the first request has no valid query")
+		return "", 0, errors.New("the first request has no valid query")
 	}
-	id, err := strconv.Atoi(q.Get("market_id"))
+	marketID, err = strconv.Atoi(q.Get("market_id"))
 	if err != nil {
-		return 0, errors.New("the first request names no market")
+		return "", 0, errors.New("the first request names no market")
 	}
-	return id, nil
+	return path.Dir(first.Path), marketID, nil
 }
 
 // replayClock jumps to the time it should wait for, and to the time at which
