@@ -30,6 +30,8 @@ Port the paper trader's behaviour to Go:
 
 Position size, leverage, fees and capital come from the bot config, never from the strategy file. Direction `0` means flat: close any open position and open none.
 
+Detailed plan: [`docs/plans/phase-3.md`](plans/phase-3.md).
+
 **Gate before Phase 4:** the model was trained on Bitget data. Re-validate it on Lighter data (in the private research repo) and confirm that paper results on Lighter are acceptable.
 
 ## Phase 4: Shadow and live trading
