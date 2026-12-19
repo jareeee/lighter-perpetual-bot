@@ -62,7 +62,13 @@ type Fill struct {
 
 // PnL is what the position has gained at price, before fees and funding.
 func (p Position) PnL(price float64) float64 {
-	return float64(p.Direction) * p.Quantity * (price - p.Entry)
+	switch { // not a multiplication by Direction, which can give -0
+	case p.Direction > 0:
+		return p.Quantity * (price - p.Entry)
+	case p.Direction < 0:
+		return p.Quantity * (p.Entry - price)
+	}
+	return 0
 }
 
 // Value is the wallet plus the position's gain at price.
@@ -82,7 +88,11 @@ func (r Rules) Quantity(wallet, price float64) (float64, error) {
 	// Dividing by a power of ten, rather than multiplying by the step,
 	// gives the float nearest to the decimal size.
 	quantity := steps / math.Pow10(r.Market.SizeDecimals)
-	if quantity <= 0 || quantity < r.Market.MinBase || quantity*price < r.Market.MinQuote {
+	if math.IsNaN(quantity) || math.IsInf(quantity, 0) {
+		return 0, errors.New("paper: the size is not a finite number")
+	}
+	// The product can also fall a hair short of the exact minimum.
+	if quantity <= 0 || quantity < r.Market.MinBase || quantity*price*(1+1e-12) < r.Market.MinQuote {
 		return 0, ErrTooSmall
 	}
 	return quantity, nil
