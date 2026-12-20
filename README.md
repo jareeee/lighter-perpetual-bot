@@ -2,7 +2,7 @@
 
 A Go bot for trading a perpetual future on [Lighter](https://lighter.xyz), making one decision at each of two fixed times a day.
 
-**Status:** Phase 2 (Lighter public market data). It does not trade yet. See [`docs/roadmap.md`](docs/roadmap.md).
+**Status:** Phase 3 (paper engine) is done. The bot trades on paper only and places no real orders. See [`docs/roadmap.md`](docs/roadmap.md).
 
 ## The strategy is not in this repository
 
