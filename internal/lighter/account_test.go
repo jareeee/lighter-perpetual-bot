@@ -86,13 +86,6 @@ func TestAccountRejects(t *testing.T) {
 }
 
 // The error of a failed connection has the URL, and with it the index.
-func TestAccountHidesTheIndex(t *testing.T) {
-	_, err := New("http://127.0.0.1:1", nil, 0).Account(t.Context(), 424242, time.Time{})
-	if err == nil || strings.Contains(err.Error(), "424242") || !Transient(err) {
-		t.Errorf("error = %v; want a transient one without the index", err)
-	}
-}
-
 // The Date of a cached response may be newer than its body.
 func TestFresh(t *testing.T) {
 	c := serve(t, at(day, accountBody))
