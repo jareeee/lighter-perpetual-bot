@@ -136,11 +136,12 @@ func (r Runner) boundary(ctx context.Context, s paper.State, b time.Time) (paper
 	if d.Reason == "" {
 		var hours []paper.Hour
 		rules, hours, err = r.since(ctx, b.Add(r.Settle.Limit), s.CheckedTo, b)
-		if err != nil && ctx.Err() != nil {
+		switch {
+		case err != nil && ctx.Err() != nil:
 			return s, nil, ctx.Err()
-		} else if err != nil {
+		case err != nil:
 			d = r.none(b, ReasonNoData, err)
-		} else {
+		default:
 			// The outgoing position pays the funding at the boundary.
 			var ev paper.Events
 			advanced, ev, err = s.Advance(rules, hours, paper.Mark{Price: prices.Mark, At: prices.At})
