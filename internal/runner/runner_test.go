@@ -83,7 +83,7 @@ func (e *exchange) RoundTrip(req *http.Request) (*http.Response, error) {
 	default:
 		body = `{"code": 200, "order_book_details": [{"symbol": "ETH", "market_id": 7, "market_type": "perp", "status": "active",
 			"mark_price": "1001", "index_price": "1002", "last_trade_price": 1000, "min_initial_margin_fraction": 1000,
-			"maintenance_margin_fraction": 500, "liquidation_fee": "1", "supported_size_decimals": 2,
+			"maintenance_margin_fraction": 500, "liquidation_fee": "1", "supported_size_decimals": 2, "supported_price_decimals": 2,
 			"min_base_amount": "0.01", "min_quote_amount": "10"}]}`
 	}
 	var age time.Duration

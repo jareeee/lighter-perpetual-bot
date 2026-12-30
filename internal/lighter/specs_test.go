@@ -9,7 +9,7 @@ import (
 
 const specsBody = `{"code": 200, "order_book_details": [
   {"symbol": "ETH", "market_id": 7, "status": "active", "min_initial_margin_fraction": 400,
-   "maintenance_margin_fraction": 250, "liquidation_fee": "0.5000", "supported_size_decimals": 3,
+   "maintenance_margin_fraction": 250, "liquidation_fee": "0.5000", "supported_size_decimals": 3, "supported_price_decimals": 1,
    "min_base_amount": "0.0100", "min_quote_amount": "20.000000"}
 ]}`
 
@@ -21,7 +21,7 @@ func TestSpecs(t *testing.T) {
 		_, _ = w.Write([]byte(specsBody))
 	})
 	got, err := c.Specs(context.Background(), 7)
-	want := Specs{MinInitialMargin: 0.04, MaintenanceMargin: 0.025, LiquidationFee: 0.005, SizeDecimals: 3, MinBase: 0.01, MinQuote: 20}
+	want := Specs{MinInitialMargin: 0.04, MaintenanceMargin: 0.025, LiquidationFee: 0.005, SizeDecimals: 3, PriceDecimals: 1, MinBase: 0.01, MinQuote: 20}
 	if err != nil || got != want {
 		t.Errorf("Specs = %+v, %v; want %+v", got, err, want)
 	}
@@ -36,6 +36,8 @@ func TestSpecsRejects(t *testing.T) {
 		{"no initial margin", `"min_initial_margin_fraction": 400,`, ``, "missing"},
 		{"no maintenance margin", `"maintenance_margin_fraction": 250, `, ``, "missing"},
 		{"no size decimals", `"supported_size_decimals": 3,`, ``, "missing"},
+		{"no price decimals", `"supported_price_decimals": 1,`, ``, "missing"},
+		{"negative price decimals", `"supported_price_decimals": 1`, `"supported_price_decimals": -1`, "price decimals"},
 		{"zero maintenance margin", `250`, `0`, "maintenance margin"},
 		{"maintenance not below initial", `250`, `400`, "maintenance margin"},
 		{"initial above the notional", `400`, `10001`, "initial margin"},
