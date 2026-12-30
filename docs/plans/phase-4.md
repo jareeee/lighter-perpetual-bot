@@ -55,7 +55,7 @@ Not found in the docs, to be settled on the way:
 2. Sign it with an explicit nonce and an expiry 30 seconds away on Lighter's clock, not the Mac's.
 3. Store the intent in Postgres: boundary, step, client order id, nonce, transaction hash, expiry. Only then send.
 4. Ask for the result by hash until it is final. An error or a timeout from `sendTx` is not a result.
-5. An order counts as never executed only when its expiry has passed and its nonce is still unused. Until then nothing new is signed.
+5. An order counts as never executed only when its expiry passed 10 seconds ago, Lighter does not know its transaction, and its nonce is still unused. The next order then gets the same nonce, so the two cannot both execute. A transaction that Lighter shows as failed had no effect. Until one of these is certain, nothing new is signed. If Lighter answers for 2 minutes and it is still not certain, the order is unsettled. No answer at all is not a result: the bot asks again later.
 6. Read the fills. The next order waits until the account shows the position that the fills lead to.
 
 The stop-loss order and its cancel take the same path, since they share the key's nonces. The reads of the nonce and of the result are checked for stale responses, like those of the account.

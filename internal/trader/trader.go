@@ -228,6 +228,9 @@ func read[T any](ctx context.Context, t Trader, deadline, after time.Time, get f
 		if err == nil {
 			return v, nil
 		}
+		if errors.Is(err, ErrForeign) {
+			return zero, err // it has waited long enough already
+		}
 		last = err
 		pause := t.Retry
 		if errors.Is(err, lighter.ErrStale) {
