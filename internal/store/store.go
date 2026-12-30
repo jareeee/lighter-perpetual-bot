@@ -1,4 +1,5 @@
-// Package store keeps the paper engine's accounts in Postgres.
+// Package store keeps the paper engine's accounts, and those of shadow and
+// live trading, in Postgres.
 package store
 
 import (
@@ -26,6 +27,15 @@ type Store struct {
 // Open connects to the database and migrates it. Its errors never hold the
 // URL or any part of it.
 func Open(ctx context.Context, url string) (*Store, error) {
+	conn, err := openAt(ctx, url, paperSeries)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{conn: conn}, nil
+}
+
+// openAt connects and brings one series of tables to its newest version.
+func openAt(ctx context.Context, url string, tables series) (*pgx.Conn, error) {
 	// pgx would take an empty URL as the local default database.
 	if url == "" {
 		return nil, errors.New("store: the database URL is empty")
@@ -40,15 +50,15 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	if err != nil {
 		return nil, connectError(ctx, err)
 	}
-	all, err := migrations()
+	all, err := tables.files()
 	if err == nil {
-		err = migrate(ctx, conn, all)
+		err = tables.migrate(ctx, conn, all)
 	}
 	if err != nil {
 		_ = conn.Close(ctx) // the first error says more
 		return nil, err
 	}
-	return &Store{conn: conn}, nil
+	return conn, nil
 }
 
 // connectError says why a connection failed without the parts of the URL
