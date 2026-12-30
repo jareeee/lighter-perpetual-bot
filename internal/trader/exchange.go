@@ -161,8 +161,8 @@ func (e *Exchange) Place(ctx context.Context, i live.Intent) (Result, error) {
 
 // Recover asks Lighter what became of an order until that is certain. It
 // never sends anything. Its error is ErrUnsettled if the answers do not
-// settle it. Any other error means that there was no answer, and that it can
-// be asked again later.
+// settle it. Any other error means that there was no answer or that ctx
+// ended, and that it can be asked again later.
 func (e *Exchange) Recover(ctx context.Context, i live.Intent) (Result, error) {
 	giveUp := e.Clock.Now().Add(patience)
 	for {
@@ -177,7 +177,10 @@ func (e *Exchange) Recover(ctx context.Context, i live.Intent) (Result, error) {
 			}
 			return r, nil
 		}
-		if e.Clock.Now().After(giveUp) {
+		if e.Clock.Now().After(giveUp) && ctx.Err() == nil {
+			if !lighter.Transient(err) && !errors.Is(err, ErrUnsettled) {
+				err = fmt.Errorf("%w: %w", ErrUnsettled, err) // an answer that makes no sense
+			}
 			return Result{}, err
 		}
 		if err := e.pause(ctx); err != nil {
