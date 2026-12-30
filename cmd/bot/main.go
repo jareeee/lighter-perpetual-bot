@@ -26,6 +26,9 @@ Commands:
           Lighter's real order book and none is sent. Needs no key.
           bot shadow [--strategy FILE] [--snapshots DIR]
           The LIVE_* and SHADOW_* variables have the money settings.
+  compare List the decisions of paper next to those of shadow, and what the
+          fills cost against the price at the decision.
+          bot compare [--paper ID] [--account ID]
   replay  Run the paper engine again on the responses that bot paper recorded,
           without the network, print its trades and check them.
           bot replay [--strategy FILE] [--snapshots DIR] [--account ID]
@@ -56,6 +59,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return paperTrade(args[1:], stdout, stderr)
 	case "shadow":
 		return shadowTrade(args[1:], stdout, stderr)
+	case "compare":
+		return compare(args[1:], stdout, stderr)
 	case "replay":
 		return replay(args[1:], stdout, stderr)
 	case "probe-settle":

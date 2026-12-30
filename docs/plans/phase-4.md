@@ -94,6 +94,7 @@ After a crash, the start goes through the open intents from step 4 on, before an
 - **`bot drill`** runs on testnet only, and refuses mainnet. It goes through a fixed list of directions in minutes: open, resize, flip, close, kill, and a restart in the middle of an order. It needs no strategy. The user starts it.
 - **`bot compare`** lists, per boundary, the decision of paper against that of shadow or live, and the distance between the fill price and the price at the decision. It is for the user's eyes: the output is not shared.
 - `bot paper` keeps running next to both as the yardstick.
+- **A newer binary can lock out a running one.** `bot shadow`, `bot live`, `bot drill` and `bot control` migrate the live tables, and an older binary refuses a newer version when it connects again. After a PR with a live migration (4k), rebuild and restart shadow between two boundaries before any newer command uses its database. `bot compare` only reads and never migrates.
 
 ## PR sequence
 
