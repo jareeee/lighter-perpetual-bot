@@ -1,5 +1,5 @@
 // Package lighter reads Lighter's public REST API: markets, candles,
-// funding and prices. It needs no API key and never trades.
+// funding, prices and accounts. It needs no API key and never trades.
 package lighter
 
 import (
@@ -70,12 +70,15 @@ func (e *APIError) Error() string {
 }
 
 // Transient reports whether err is a failure that the same request may not
-// have again a little later: no connection, a timeout, a rate limit or a
-// server error. A response that makes no sense is not transient, nor is a
+// have again a little later: no connection, a timeout, a rate limit, a server
+// error or a stale response. A response that makes no sense is not transient, nor is a
 // request that cannot work, such as one with a bad URL or certificate.
 func Transient(err error) bool {
 	if errors.Is(err, context.Canceled) {
 		return false // we gave up, not the server
+	}
+	if errors.Is(err, ErrStale) {
+		return true
 	}
 	var api *APIError
 	if errors.As(err, &api) {
