@@ -187,7 +187,7 @@ func TestBookSave(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			l := tt.ledger
 			useLedger(t, &l, append([]error{nil}, tt.open...)...)
-			b := &book{log: io.Discard}
+			b := newBook("", "", "", io.Discard)
 			if err := b.open(t.Context()); err != nil {
 				t.Fatal(err)
 			}
@@ -202,7 +202,8 @@ func TestBookSave(t *testing.T) {
 	t.Run("interrupted while storing", func(t *testing.T) {
 		l := &fakeLedger{}
 		useLedger(t, l)
-		b := &book{log: io.Discard, ledger: l}
+		b := newBook("", "", "", io.Discard)
+		b.conn = l
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		if err := b.save(ctx, paper.State{}, after, nil); err != nil || l.state != after {
@@ -219,7 +220,7 @@ func TestBookOpenInterrupted(t *testing.T) {
 	storeRetry = time.Hour
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := (&book{log: io.Discard}).open(ctx); !errors.Is(err, context.Canceled) || l.closed != 1 {
+	if err := newBook("", "", "", io.Discard).open(ctx); !errors.Is(err, context.Canceled) || l.closed != 1 {
 		t.Errorf("open = %v after %d closes, want canceled after 1", err, l.closed)
 	}
 }
