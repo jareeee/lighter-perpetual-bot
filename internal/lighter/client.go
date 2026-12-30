@@ -1,6 +1,6 @@
-// Package lighter reads Lighter's public REST API: markets, candles,
-// funding, prices, order books and accounts. It needs no API key and never
-// trades.
+// Package lighter is a client for Lighter's REST API: markets, candles,
+// funding, prices, order books, accounts and transactions. It never sees an
+// API key: what it sends was signed elsewhere.
 package lighter
 
 import (
@@ -36,7 +36,7 @@ const rateLimitPause = time.Minute
 // well under it.
 const maxBody = 8 << 20
 
-// Client calls the public API. Its zero value is not usable; use New.
+// Client calls the API. Its zero value is not usable; use New.
 type Client struct {
 	baseURL string
 	http    *http.Client
@@ -146,21 +146,32 @@ type response struct {
 
 // get requests path with query and decodes a successful body into v.
 func (c *Client) get(ctx context.Context, path string, query url.Values, v any) (response, error) {
-	if err := c.wait(ctx); err != nil {
-		return response{}, err
-	}
-	u := c.baseURL + path
 	if len(query) > 0 {
-		u += "?" + query.Encode()
+		path += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return response{}, err
 	}
+	return c.do(req, v)
+}
+
+// do sends a request and decodes a successful body into v. Its errors name
+// the path but not the query, which may have the index of the account: that
+// leads to the account's trades.
+func (c *Client) do(req *http.Request, v any) (response, error) {
+	if err := c.wait(req.Context()); err != nil {
+		return response{}, err
+	}
+	path := strings.TrimPrefix(req.URL.String(), c.baseURL)
+	path, _, _ = strings.Cut(path, "?")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "lighter-perpetual-bot")
 	resp, err := c.http.Do(req)
 	if err != nil {
+		if failed := (*url.Error)(nil); errors.As(err, &failed) {
+			failed.URL = path
+		}
 		return response{}, fmt.Errorf("lighter %s: %w", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }() // the body is fully read; a close error changes nothing

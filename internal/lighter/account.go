@@ -100,13 +100,8 @@ func (c *Client) Account(ctx context.Context, index int64, after time.Time) (Acc
 	var resp struct {
 		Accounts []wireAccount `json:"accounts"`
 	}
-	// The index stays out of the errors: it leads to the account's trades.
 	raw, err := c.get(ctx, "/account", url.Values{"by": {"index"}, "value": {strconv.FormatInt(index, 10)}}, &resp)
 	if err != nil {
-		if failed := (*url.Error)(nil); errors.As(err, &failed) {
-			failed.URL = "/account"
-			err = fmt.Errorf("lighter /account: %w", failed)
-		}
 		return Account{}, err
 	}
 	if err := checkFresh(raw.generatedAt, after); err != nil {
