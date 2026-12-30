@@ -313,7 +313,7 @@ func TestExchangeFaults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w, f := newLive(t, tt.fault)
 			err := w.stepLive(f)
-			if !errors.Is(err, tt.err) || (err == nil) != (tt.err == nil) {
+			if !errors.Is(err, tt.err) || (err == nil) != (tt.err == nil) || errors.Is(err, ErrUnsettled) != errors.Is(tt.err, ErrUnsettled) {
 				t.Fatalf("error %v, want %v; stored %q", err, tt.err, w.log)
 			}
 			if err != nil {
