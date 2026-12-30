@@ -36,12 +36,14 @@ Detailed plan: [`docs/plans/phase-3.md`](plans/phase-3.md).
 
 ## Phase 4: Shadow and live trading
 
-- Use the official SDK `github.com/elliottech/lighter-go`. Its signer binary exists only for Linux and macOS.
-- Use an API key that cannot withdraw.
+- Use the official SDK `github.com/elliottech/lighter-go`, which signs in pure Go.
+- Use an API key that cannot withdraw. On Lighter that is a key with a market whitelist, which the owner's wallet must set.
 - Run a shadow mode first: compute and log the orders the bot would place, without sending them.
 - At each boundary, compute the new direction first, then reconcile the actual position towards it. The old Bitget executor closed the old position before computing the signal.
 - Add a kill switch, pause and manual close, and read them before every action.
 - Reconcile the position against the exchange at startup and at every boundary. Fail closed on any doubt: no order when state is unknown.
+
+Detailed plan: [`docs/plans/phase-4.md`](plans/phase-4.md).
 
 ## Phase 5: API and dashboard
 
