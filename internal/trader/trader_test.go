@@ -34,12 +34,16 @@ type world struct {
 	created  time.Time
 	progress live.Progress
 	log      []string
-	cut      string // the write to end at, such as "after order 1"
+	cut      string           // the write to end at, such as "after order 1"
+	signed   map[string]*sent // by hash, for the live venue
 }
 
 func (w *world) Now() time.Time { return w.now }
 
 func (w *world) WaitUntil(ctx context.Context, t time.Time) error {
+	if w.cut == "waiting for an order" && w.progress.Open != nil {
+		return errCut
+	}
 	if t.After(w.now) {
 		w.now = t
 	}
