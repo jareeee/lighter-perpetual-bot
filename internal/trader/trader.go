@@ -42,7 +42,7 @@ type Trader struct {
 	Clock     settle.Clock
 	Limit     time.Duration // how long after a boundary it may decide and trade
 	Retry     time.Duration // between two tries to read
-	Log       io.Writer     // never a prediction
+	Log       io.Writer     // never a prediction or a direction
 }
 
 // Step does what is due at now, for an account created at created that has
@@ -118,9 +118,10 @@ func (t Trader) trade(ctx context.Context, r live.Record, orders int, after time
 			return fmt.Errorf("trader: %s: account: %w", name, err)
 		}
 		// An open position keeps its target while it is filled. A flat
-		// account has none to keep: this is the start, or a flip whose
-		// close has changed the equity.
-		if !r.Sized || a.Position == 0 {
+		// account that should not be is at the start, or at a flip whose
+		// close has changed the equity. A target of 0 stays: after a close
+		// for the lowest equity, a good fill must not open again.
+		if !r.Sized || a.Position == 0 && r.Target != 0 {
 			r.Target, r.TargetReason, err = live.Target(t.Limits, t.Market, r.Direction, a.Equity, r.Price)
 			if err != nil {
 				return err
@@ -129,6 +130,9 @@ func (t Trader) trade(ctx context.Context, r live.Record, orders int, after time
 			if err := t.Ledger.SetTarget(ctx, r.Boundary, r.Target, r.TargetReason, r.Equity); err != nil {
 				return err
 			}
+		}
+		if a.Position == r.Target {
+			return t.done(ctx, r, a, live.ReasonOnTarget)
 		}
 		book, err := read(ctx, t, deadline, after, t.Venue.Book)
 		if err != nil {
@@ -148,8 +152,7 @@ func (t Trader) trade(ctx context.Context, r live.Record, orders int, after time
 			reason = "too late"
 		}
 		if reason != "" {
-			t.logf("%s: done at %d of %d steps: %s %s", name, a.Position, r.Target, reason, r.TargetReason)
-			return t.Ledger.Equity(ctx, a)
+			return t.done(ctx, r, a, reason)
 		}
 		orders++
 		i := live.Intent{ClientOrderID: clientOrderID(r.Boundary, orders), Purpose: live.PurposeBoundary, Boundary: r.Boundary,
@@ -166,6 +169,13 @@ func (t Trader) trade(ctx context.Context, r live.Record, orders int, after time
 		}
 		after = res.At
 	}
+}
+
+// done stores what the account is worth at the end of a boundary.
+func (t Trader) done(ctx context.Context, r live.Record, a Account, reason live.Reason) error {
+	left := r.Target - a.Position
+	t.logf("%s: %s, %d steps from the target %s", r.Boundary.Format(time.RFC3339), reason, max(left, -left), r.TargetReason)
+	return t.Ledger.Equity(ctx, a)
 }
 
 func (t Trader) settle(ctx context.Context, i live.Intent, r Result) error {
@@ -216,8 +226,12 @@ func read[T any](ctx context.Context, t Trader, deadline, after time.Time, get f
 			return v, nil
 		}
 		last = err
+		pause := t.Retry
+		if errors.Is(err, lighter.ErrStale) {
+			pause = time.Second // a cached response is soon replaced
+		}
 		t.logf("read failed: %v", err)
-		if err := t.Clock.WaitUntil(ctx, t.Clock.Now().Add(t.Retry)); err != nil {
+		if err := t.Clock.WaitUntil(ctx, t.Clock.Now().Add(pause)); err != nil {
 			return zero, err
 		}
 	}

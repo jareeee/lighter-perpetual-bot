@@ -27,7 +27,8 @@ type world struct {
 	depth     float64 // the size at each of the book's prices
 	books     int     // how many were read
 	marks     int
-	noAsks    int // for how many books
+	markPrice float64 // the one that comes with the decision
+	noAsks    int     // for how many books
 	offline   func(time.Time) bool
 
 	created  time.Time
@@ -139,7 +140,7 @@ func (w *world) step() (string, error) {
 			if w.reason != "" {
 				return paper.Decision{Boundary: b, Reason: w.reason}, nil
 			}
-			shadow.Mark = paper.Mark{Price: 100, At: w.now}
+			shadow.Mark = paper.Mark{Price: w.markPrice, At: w.now}
 			return paper.Decision{Boundary: b, Direction: w.direction, Close: 99, Price: 100, At: w.now}, nil
 		},
 		StartHour: 4, Limits: live.Limits{Leverage: 2, MarginFraction: 0.5, MaxPosition: 5000, MinEquity: 100}, Slippage: 0.01,
@@ -153,7 +154,7 @@ func (w *world) step() (string, error) {
 }
 
 func newWorld(t *testing.T, direction int) *world {
-	return &world{t: t, now: b0, created: b0.Add(-time.Hour), direction: direction, depth: 1000}
+	return &world{t: t, now: b0, created: b0.Add(-time.Hour), direction: direction, depth: 1000, markPrice: 100}
 }
 
 // check takes a step at a boundary n intervals after b0.
@@ -175,7 +176,7 @@ func TestStep(t *testing.T) {
 	w.reason = "gap"
 	w.check(3, "decision 03T16 gap")
 	w.reason, w.direction = "", 0
-	w.check(4, "decision 04T04, target 0, order 1, executed 999, target 0, equity 998.00 at 0")
+	w.check(4, "decision 04T04, target 0, order 1, executed 999, equity 998.00 at 0")
 	w.check(7, "decision 04T16 missed, decision 05T04 missed, decision 05T16, target 0, equity 998.00 at 0")
 	if w.marks != 0 {
 		t.Errorf("%d reads of the mark, want none: the decision brings one", w.marks)
@@ -206,8 +207,8 @@ func TestStepFillsInParts(t *testing.T) {
 	// 1.5 * (0.1 + 0.2) more than at 100, and the middle is 0.05 below it.
 	w.depth = 1.5
 	w.check(0, "decision 02T04, target 1000, order 1, executed 450, order 2, executed 450, order 3, executed 100, equity 998.60 at 1000")
-	if w.books != 4 {
-		t.Errorf("%d books, want one for each order and one to see that it is done", w.books)
+	if w.books != 3 {
+		t.Errorf("%d books, want one for each order", w.books)
 	}
 	w = newWorld(t, 1)
 	w.depth = 0.4
@@ -216,6 +217,15 @@ func TestStepFillsInParts(t *testing.T) {
 	w = newWorld(t, 1)
 	w.noAsks = 2
 	w.check(0, "decision 02T04, target 1000, target 1000, target 1000, order 1, executed 1000, equity 999.50 at 1000")
+}
+
+// A close for the lowest equity must be the end of it, even if it fills so
+// well that the equity is above the limit again.
+func TestStepStaysClosed(t *testing.T) {
+	w := newWorld(t, 1)
+	w.check(0, "decision 02T04, target 1000, order 1, executed 1000, equity 999.50 at 1000")
+	w.markPrice = 10 // 1000 - 10 * 90 = 100, the lowest equity
+	w.check(1, "decision 02T16, target 0 low_equity, order 1, executed 1000, equity 999.00 at 0")
 }
 
 func TestStepStopsAtTheLimit(t *testing.T) {
