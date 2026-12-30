@@ -28,6 +28,8 @@ type simulation struct {
 	now  time.Time
 	end  time.Time
 	stop func()
+	// broken says when the market's details cannot be read, if it is set.
+	broken func(now time.Time) bool
 }
 
 func (s *simulation) Now() time.Time {
@@ -79,6 +81,10 @@ func (s *simulation) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p := price(now)
 		_, _ = fmt.Fprintf(w, `{"code": 200, "asks": [{"price": "%.2f", "remaining_base_amount": "100"}], "bids": [{"price": "%.2f", "remaining_base_amount": "100"}]}`, p+0.1, p-0.1)
 	default:
+		if s.broken != nil && s.broken(now) {
+			_, _ = w.Write([]byte("<html>"))
+			return
+		}
 		p := price(now)
 		_, _ = fmt.Fprintf(w, `{"code": 200, "order_book_details": [{"symbol": "ETH", "market_id": 7, "market_type": "perp", "status": "active",
 			"mark_price": "%v", "index_price": "%v", "last_trade_price": %v, "min_initial_margin_fraction": 1000,
@@ -232,5 +238,30 @@ func TestShadowStops(t *testing.T) {
 				t.Errorf("exit code = %d, want %d; stderr: %s", got, tt.want, &stderr)
 			}
 		})
+	}
+}
+
+// A boundary must not be missed because the market's rules cannot be read
+// before it.
+func TestShadowKeepsTheRules(t *testing.T) {
+	l := &fakeShadow{}
+	shadowEnv(t, l)
+	oldLead := specsLead
+	t.Cleanup(func() { specsLead = oldLead })
+	specsLead = 20 * time.Millisecond // it passes in real time
+
+	boundary := time.Date(2026, 1, 2, 16, 0, 0, 0, time.UTC)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	sim := &simulation{now: boundary.Add(-time.Hour), end: boundary.Add(time.Hour), stop: cancel, broken: func(now time.Time) bool {
+		return now.After(boundary.Add(-time.Minute)) && now.Before(boundary.Add(4*time.Second))
+	}}
+	shadowClock = sim
+	srv := httptest.NewServer(sim)
+	defer srv.Close()
+	var stdout, stderr bytes.Buffer
+	got := shadowUntil(ctx, []string{"--strategy", mainStrategy, "--url", srv.URL, "--snapshots", t.TempDir()}, &stdout, &stderr)
+	if got != 0 || !strings.Contains(stderr.String(), "earlier rules") || !strings.Contains(stdout.String(), "2026-01-02T16:00:00Z  direction ") {
+		t.Errorf("exit code = %d; stdout: %s; stderr: %s", got, &stdout, &stderr)
 	}
 }

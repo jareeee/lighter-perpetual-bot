@@ -27,16 +27,16 @@ import (
 	"github.com/jareeee/lighter-perpetual-bot/internal/trader"
 )
 
-const (
-	// specsLead is how long before a boundary the market's rules are read.
-	// Read at the boundary, they would delay the order.
-	specsLead = time.Minute
-	// stepRetry is the time between two tries at a boundary that failed.
-	stepRetry = time.Minute
-)
+// stepRetry is the time between two tries at a boundary that failed.
+const stepRetry = time.Minute
+
+var errDecimals = errors.New("the market has other decimals now: use a new account")
 
 // These are variables for the tests.
 var (
+	// specsLead is how long before a boundary the market's rules are read.
+	// Read at the boundary, they would delay the order.
+	specsLead  = time.Minute
 	openShadow = func(ctx context.Context, url string) (shadowLedger, error) {
 		l, err := store.OpenLive(ctx, url)
 		if err != nil {
@@ -147,7 +147,7 @@ func (s *shadow) wanted(now time.Time) store.LiveAccount {
 		PriceDecimals: s.market.PriceDecimals, InitialEquity: s.money.InitialEquity, CreatedAt: now}
 }
 
-// readMarket reads the market's rules, for as long as it takes.
+// readMarket reads the market's rules, and tries until ctx ends.
 func (s *shadow) readMarket(ctx context.Context) error {
 	specs, err := retryWhile(ctx, s.log, marketRetry, func(error) bool { return ctx.Err() == nil }, func() (lighter.Specs, error) {
 		return s.client.Specs(ctx, s.runner.MarketID)
@@ -156,7 +156,7 @@ func (s *shadow) readMarket(ctx context.Context) error {
 		return err
 	}
 	if s.account.ID != "" && (specs.SizeDecimals != s.account.SizeDecimals || specs.PriceDecimals != s.account.PriceDecimals) {
-		return errors.New("the market has other decimals now: use a new account")
+		return errDecimals
 	}
 	s.market = specs
 	return nil
@@ -191,8 +191,17 @@ func (s *shadow) run(ctx context.Context) error {
 		if err := clock.WaitUntil(ctx, next.Add(-specsLead)); err != nil {
 			return err
 		}
-		if err := s.readMarket(ctx); err != nil {
+		// The boundary does not wait for the rules: they seldom change.
+		limited, cancel := context.WithTimeout(ctx, next.Sub(clock.Now()))
+		err = s.readMarket(limited)
+		cancel()
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case errors.Is(err, errDecimals):
 			return err
+		case err != nil:
+			fmt.Fprintf(s.log, "going on with the market's earlier rules: %v\n", err)
 		}
 		if err := clock.WaitUntil(ctx, next); err != nil {
 			return err

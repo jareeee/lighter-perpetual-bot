@@ -76,6 +76,22 @@ go run ./cmd/bot paper
 - The output shows directions and money. **Do not share it.**
 - Exit codes: `0` interrupted, `1` the strategy file is invalid, the account or the market cannot be used, or a step could not be stored, `2` usage, settings, or no database.
 
+## Trading in shadow: `bot shadow`
+
+`bot shadow` runs the path of the live bot, without an exchange: real decisions, sizes and limit prices on a virtual account. Each order fills against Lighter's real order book, read at that moment. It sends no order and needs no API key. It uses the same database as `bot paper`, in tables of its own, and both can run at the same time.
+
+```sh
+set -a; . ./.env; set +a
+go run ./cmd/bot shadow
+```
+
+- The money settings are `LIVE_*` and `SHADOW_*` in `.env`. All but `SHADOW_ACCOUNT_ID` are required, and none is taken from `PAPER_*`. The fill cost it measures holds only for the size it trades: set the size you mean to trade live.
+- It acts at each boundary only. As with paper, the computer must be awake then, or within 15 minutes after it. A restart goes on where it stopped.
+- `SHADOW_INITIAL_EQUITY` counts only when the account is new. For a new account, use a new `SHADOW_ACCOUNT_ID`.
+- What it leaves out: funding, liquidation, Lighter's margin check, and a move of the market while an order is on its way. `bot paper` has funding and liquidation.
+- The output shows directions and money. **Do not share it, nor the recordings** in `<snapshots>/shadow/<account id>/`.
+- Exit codes: those of `bot paper`.
+
 ## Running the paper engine again: `bot replay`
 
 `bot replay` takes the steps of `bot paper` again, from what it recorded in `<snapshots>/paper/<account id>/`, one directory per step: the responses, the money settings, and the account before and after. It uses no network and no database, prints every event and ends with a summary. Two replays print the same bytes.
