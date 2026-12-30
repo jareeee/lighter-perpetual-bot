@@ -80,5 +80,12 @@ jobs:
           go-version-file: go.mod
       - name: gitleaks (full history)
         run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --redact --verbose
+      - name: gitleaks catches a Lighter API key
+        run: |
+          mkdir "$RUNNER_TEMP/keys"
+          openssl rand -hex 32 > "$RUNNER_TEMP/keys/ecdsa"
+          openssl rand -hex 40 > "$RUNNER_TEMP/keys/schnorr"
+          go run github.com/zricethezav/gitleaks/v8@v8.30.1 dir "$RUNNER_TEMP/keys" --config .gitleaks.toml --redact --report-path "$RUNNER_TEMP/report.json" || true
+          test "$(grep -c '"RuleID": "lighter-api-key"' "$RUNNER_TEMP/report.json")" = 2
       - name: strategy guard (all tracked files)
         run: go run ./tools/strategyguard -all
