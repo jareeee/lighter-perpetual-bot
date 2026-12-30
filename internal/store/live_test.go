@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func openLive(t *testing.T, url string) *Live {
@@ -100,4 +102,39 @@ func TestLiveConstraints(t *testing.T) {
 		{"control", "INSERT INTO live_controls (account_id, command) VALUES ('t', 'close')", ""},
 		{"unknown control", "INSERT INTO live_controls (account_id, command) VALUES ('t', 'stop')", "live_controls_command_check"},
 	})
+}
+
+var shadow = LiveAccount{ID: "s", Mode: "shadow", MarketID: 7, SizeDecimals: 4, PriceDecimals: 2, InitialEquity: 1000, CreatedAt: start}
+
+func TestLiveAccount(t *testing.T) {
+	t.Parallel()
+	url := testURL(t)
+	l := openLive(t, url)
+	if got, err := l.Account(t.Context(), shadow); err != nil || got != shadow {
+		t.Fatalf("a new account = %+v, %v; want %+v", got, err, shadow)
+	}
+	later := shadow
+	later.InitialEquity, later.CreatedAt = 5, start.Add(time.Hour)
+	if got, err := l.Account(t.Context(), later); err != nil || got != shadow {
+		t.Errorf("the account later = %+v, %v; want %+v", got, err, shadow)
+	}
+	for name, edit := range map[string]func(*LiveAccount){
+		"mode":           func(a *LiveAccount) { a.Mode, a.InitialEquity = "testnet", 0 },
+		"market":         func(a *LiveAccount) { a.MarketID = 8 },
+		"size decimals":  func(a *LiveAccount) { a.SizeDecimals = 3 },
+		"price decimals": func(a *LiveAccount) { a.PriceDecimals = 3 },
+	} {
+		a := shadow
+		edit(&a)
+		if got, err := l.Account(t.Context(), a); err == nil {
+			t.Errorf("another %s = %+v, want an error", name, got)
+		}
+	}
+	// The lock of a paper account with the same name is another one.
+	if err := errors.Join(l.Lock(t.Context(), "s"), open(t, url).Lock(t.Context(), "s")); err != nil {
+		t.Error(err)
+	}
+	if err := openLive(t, url).Lock(t.Context(), "s"); !errors.Is(err, ErrLocked) {
+		t.Errorf("a second lock = %v, want ErrLocked", err)
+	}
 }
