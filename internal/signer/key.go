@@ -36,6 +36,13 @@ type Key struct {
 // Format keeps the key and the account out of every kind of printing.
 func (k *Key) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "signer.Key") }
 
+// Address is what Lighter shows for the key in place of its public key, in
+// lower case. It says that a key file and a registered key belong together.
+func (k *Key) Address() string {
+	address := k.manager.Address()
+	return "0x" + hex.EncodeToString(address[:])
+}
+
 // Load reads a key from a file that holds nothing but the 64 hex digits of an
 // ECDSA key. It refuses a file that another user can reach or that lies in a
 // Git repository. No error shows what is in the file.
