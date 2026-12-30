@@ -92,6 +92,21 @@ go run ./cmd/bot shadow
 - The output shows directions and money. **Do not share it, nor the recordings** in `<snapshots>/shadow/<account id>/`.
 - Exit codes: those of `bot paper`.
 
+## Comparing the two: `bot compare`
+
+`bot compare` lists each boundary since both accounts have decisions: what paper decided, what shadow decided, and what the fills cost against the price at the decision.
+
+```sh
+set -a; . ./.env; set +a
+go run ./cmd/bot compare
+```
+
+- `same` means the same direction from the same settled close and the same strategy file. `neither` means that neither had a decision, such as after a gap. `missing` means that one of the two has nothing stored for the boundary, which is normal for some seconds after it.
+- The cost is for one way, in basis points of the traded value. Above 0, the fills were worse than the price that paper fills at.
+- It only reads, so paper and shadow can keep running.
+- The output shows directions. **Do not share it.**
+- Exit codes: `0` every boundary is the same or has no decision, `1` one differs or is missing, `2` usage, or no database.
+
 ## Running the paper engine again: `bot replay`
 
 `bot replay` takes the steps of `bot paper` again, from what it recorded in `<snapshots>/paper/<account id>/`, one directory per step: the responses, the money settings, and the account before and after. It uses no network and no database, prints every event and ends with a summary. Two replays print the same bytes.
