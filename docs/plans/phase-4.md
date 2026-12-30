@@ -76,7 +76,7 @@ After a crash, the start goes through the open intents from step 4 on, before an
 | `status` | Show the position, the last decision, the last error and the controls. |
 
 - **Limits,** all required and without a default in the repository: leverage, margin fraction, the largest position in USD, the lowest equity, and the two slippage limits. At or under the lowest equity, checked every minute, the bot closes the position and halts. They are `LIVE_*` settings and are never taken from `PAPER_*`.
-- **If the bot is dead,** nothing above works, and a position can stay open for days. So each open position gets a reduce-only stop-loss order on Lighter, at the price where equity reaches the lowest equity. It is replaced when the position changes, and renewed at each boundary. If it cannot be placed, the position is closed. Two cases need care (question 4):
+- **If the bot is dead,** nothing above works, and a position can stay open for days. So each open position gets a reduce-only stop-loss order on Lighter, at the price where equity reaches the lowest equity. It is replaced when the position changes, and renewed at each boundary. If it cannot be placed, the position is closed. Two cases need care (answer 4):
   - a position too small to lose that much needs no stop, such as the first ones after go-live;
   - a stop beyond the liquidation price would never trigger. The bot refuses to open with such settings.
 - **Key.** ECDSA only, for a sub-account that holds nothing but the bot's money, so a stolen key can lose that balance at most. It is read from a file outside the repository that only the bot's user can read; the bot refuses other permissions. It is never in `.env`, the logs, the recordings or the database. Auth tokens go in the header, never in a URL.
@@ -112,7 +112,7 @@ After a crash, the start goes through the open intents from step 4 on, before an
 | 4k | `feat/live-stop` | The stop-loss order on Lighter | 4j |
 | 4l | `feat/live-cli` | `bot live`: preflight, `--send`, the loop | 4a, 4k |
 | 4m | `feat/drill-cli` | `bot drill`, and the runbook: setup, start, stop, what to do when it halts | 4l |
-| 4n | `feat/alerts` | A message to the user when the bot halts or stops running (question 5) | 4l |
+| 4n | `feat/alerts` | A message to the user when the bot halts or stops running (answer 5) | 4l |
 
 4a, 4b, 4c, 4g and 4h touch different files and can be built at the same time. Shadow comes early so that its days run while the rest is built.
 
@@ -140,7 +140,7 @@ Approving this plan does not open this gate. The user opens it, in words, once a
 2. The user judges the paper results on Lighter acceptable. This is the open half of the gate before Phase 4 in the roadmap. The other half, the re-validation, is settled in the private repository.
 3. The fill cost measured in shadow is well below the break-even found in the private repository.
 4. The bot runs on a machine that stays on, in a country that Lighter serves.
-5. The user gets a message when the bot halts or stops running (question 5).
+5. The user gets a message when the bot halts or stops running (answer 5).
 6. The user has set up the sub-account, the restricted key, the deposit and the limits, and the preflight passes.
 
 Then the user starts `bot live --send` with the largest position set just above the market's minimum, for 4 boundaries. If `bot compare` shows nothing unexplained, the user raises the limit.
@@ -149,14 +149,14 @@ Then the user starts `bot live --send` with the largest position set just above 
 
 A dashboard (Phase 5), limit orders that wait in the book, more than one market or account, WebSocket feeds, and moving money in or out.
 
-## Questions for the user
+## Answers from the user (2026-12-30)
 
-Each has a proposed answer, which holds if the plan is approved as it is.
+The user approved the plan with the proposed answers.
 
-1. **Host.** Proposed: shadow runs on the Mac, and real money waits for the always-on server. Phase 6 then comes before Phase 5.
-2. **Length of shadow.** Proposed: 14 boundaries (7 days).
-3. **Same direction twice.** Proposed: trade only the difference, instead of paper's close and reopen.
-4. **Stop-loss on Lighter for when the bot is dead.** Proposed: yes, at the lowest equity. It is not part of the strategy that was validated, and it can close a position that would have recovered.
-5. **Alerts.** Without them a halt or a dead process goes unnoticed, and a position can stay open for days. Proposed: PR 4n, a message to the user's phone when the bot halts or stops running. The channel is chosen then.
+1. **Host.** Shadow runs on the Mac, and real money waits for the always-on server. Phase 6 then comes before Phase 5.
+2. **Length of shadow.** 14 boundaries (7 days).
+3. **Same direction twice.** Trade only the difference, instead of paper's close and reopen.
+4. **Stop-loss on Lighter for when the bot is dead.** Yes, at the lowest equity. It is not part of the strategy that was validated, and it can close a position that would have recovered.
+5. **Alerts.** Without them a halt or a dead process goes unnoticed, and a position can stay open for days. PR 4n, a message to the user's phone when the bot halts or stops running. The channel is chosen then.
 
-Nothing to decide now about money: the deposit and the limits are set by the user before go-live.
+The deposit and the limits are set by the user before go-live.
