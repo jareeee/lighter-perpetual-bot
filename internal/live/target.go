@@ -92,6 +92,15 @@ func Steps(size float64, m lighter.Specs) (int64, error) {
 	return steps, nil
 }
 
+// Ticks converts a price to whole ticks.
+func Ticks(price float64, m lighter.Specs) (int64, error) {
+	ticks, err := units(price, m.PriceDecimals)
+	if err != nil {
+		return 0, fmt.Errorf("live: price: %w", err)
+	}
+	return ticks, nil
+}
+
 // units converts v to whole multiples of 10^-decimals.
 func units(v float64, decimals int) (int64, error) {
 	exact := v * math.Pow10(decimals)
