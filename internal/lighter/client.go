@@ -146,12 +146,21 @@ type response struct {
 
 // get requests path with query and decodes a successful body into v.
 func (c *Client) get(ctx context.Context, path string, query url.Values, v any) (response, error) {
+	return c.getPrivate(ctx, "", path, query, v)
+}
+
+// getPrivate is get with an auth token, for what only the owner of the
+// account may read. The token goes in a header, as a URL ends up in logs.
+func (c *Client) getPrivate(ctx context.Context, token, path string, query url.Values, v any) (response, error) {
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return response{}, err
+	}
+	if token != "" {
+		req.Header.Set("Authorization", token)
 	}
 	return c.do(req, v)
 }
