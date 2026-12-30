@@ -46,6 +46,7 @@ func TestOrder(t *testing.T) {
 	}{
 		{"closed", "", "", order, true, ""},
 		{"open", "canceled-too-much-slippage", "open", open, true, ""},
+		{"unknown status", "canceled-too-much-slippage", "dummy", Order{}, false, `unknown status "dummy"`},
 		{"none", orderBody, `{"code": 200, "orders": []}`, Order{At: day}, false, ""},
 		{"no list", orderBody, `{"code": 200}`, Order{}, false, "no list"},
 		{"another order", `"client_order_index": 71`, `"client_order_index": 72`, Order{}, false, "not for the requested order"},

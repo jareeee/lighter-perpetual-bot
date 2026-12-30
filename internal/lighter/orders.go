@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -59,7 +60,15 @@ func (c *Client) Order(ctx context.Context, token string, account, clientOrderID
 	if err != nil || filled < 0 {
 		return Order{}, false, fmt.Errorf("lighter: order: filled size %q", o.Filled)
 	}
-	open := o.Status == "open" || o.Status == "pending" || o.Status == "in-progress"
+	open := false
+	switch {
+	case o.Status == "open" || o.Status == "pending" || o.Status == "in-progress":
+		open = true
+	case o.Status == "filled" || o.Status == "canceled" || strings.HasPrefix(o.Status, "canceled-"):
+	default:
+		// To take it for closed could lead to a second order.
+		return Order{}, false, fmt.Errorf("lighter: order: unknown status %q", o.Status)
+	}
 	return Order{ID: o.ID, MarketID: *o.MarketID, Status: o.Status, Open: open, Filled: filled, At: raw.generatedAt}, true, nil
 }
 
