@@ -29,6 +29,7 @@ type Outcome string
 // The outcomes.
 const (
 	Executed Outcome = "executed"
+	Failed   Outcome = "failed"  // it had no effect, but may have used up its nonce
 	Expired  Outcome = "expired" // it never executed, and never will
 )
 
@@ -40,7 +41,18 @@ type Intent struct {
 	Attempt       int       // counts the orders of one boundary, from 1
 	Position      int64     // before the order, in steps
 	Order         Order
+	Signed        Signed
 	CreatedAt     time.Time
+}
+
+// Signed is what names an order's transaction. With it, what became of the
+// order can be found out after a crash. It is zero in shadow, which signs
+// nothing.
+type Signed struct {
+	Key     uint8 // the index of the API key
+	Nonce   int64
+	Hash    string
+	Expires time.Time // on Lighter's clock; it never executes after this
 }
 
 // Trade is a fill together with the side of its order.

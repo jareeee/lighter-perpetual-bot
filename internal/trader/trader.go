@@ -157,6 +157,9 @@ func (t Trader) trade(ctx context.Context, r live.Record, orders int, after time
 		orders++
 		i := live.Intent{ClientOrderID: clientOrderID(r.Boundary, orders), Purpose: live.PurposeBoundary, Boundary: r.Boundary,
 			Attempt: orders, Position: a.Position, Order: o, CreatedAt: t.now()}
+		if i, err = t.Venue.Sign(i); err != nil {
+			return fmt.Errorf("trader: %s: order %d: %w", name, orders, err)
+		}
 		if err := t.Ledger.Intend(ctx, i); err != nil {
 			return err
 		}

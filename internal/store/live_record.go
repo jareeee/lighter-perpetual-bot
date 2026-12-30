@@ -35,10 +35,12 @@ func (l *Live) SetTarget(ctx context.Context, account string, boundary time.Time
 
 // Intend stores an order that is about to be sent.
 func (l *Live) Intend(ctx context.Context, account, mode string, i live.Intent) error {
+	unsigned := i.Signed == live.Signed{}
 	return l.write(ctx, func(w *writer) {
-		w.once("an order", "live_intents", "account_id, client_order_id, mode, purpose, boundary, attempt, position, buy, size, price, reduce_only, created_at",
+		w.once("an order", "live_intents", "account_id, client_order_id, mode, purpose, boundary, attempt, position, buy, size, price, reduce_only, key_index, nonce, tx_hash, expires_at, created_at",
 			account, i.ClientOrderID, mode, string(i.Purpose), orNull(i.Boundary), i.Attempt, i.Position,
-			i.Order.Buy, i.Order.Size, i.Order.Price, i.Order.ReduceOnly, i.CreatedAt)
+			i.Order.Buy, i.Order.Size, i.Order.Price, i.Order.ReduceOnly,
+			unless(unsigned, int16(i.Signed.Key)), unless(unsigned, i.Signed.Nonce), unless(unsigned, i.Signed.Hash), orNull(i.Signed.Expires), i.CreatedAt)
 	})
 }
 
@@ -125,17 +127,22 @@ func (l *Live) last(ctx context.Context, account string) (live.Record, int, erro
 // open loads the order without an outcome, or nil. The schema allows only one.
 func (l *Live) open(ctx context.Context, account string) (*live.Intent, error) {
 	var i live.Intent
-	var boundary *time.Time
+	var boundary, expires *time.Time
+	var key *uint8
+	var nonce *int64
+	var hash *string
 	err := l.conn.QueryRow(ctx, `
-		SELECT client_order_id, purpose, boundary, attempt, position, buy, size, price, reduce_only, created_at
+		SELECT client_order_id, purpose, boundary, attempt, position, buy, size, price, reduce_only, key_index, nonce, tx_hash, expires_at, created_at
 		FROM live_intents WHERE account_id = $1 AND outcome IS NULL`, account).
-		Scan(&i.ClientOrderID, &i.Purpose, &boundary, &i.Attempt, &i.Position, &i.Order.Buy, &i.Order.Size, &i.Order.Price, &i.Order.ReduceOnly, &i.CreatedAt)
+		Scan(&i.ClientOrderID, &i.Purpose, &boundary, &i.Attempt, &i.Position, &i.Order.Buy, &i.Order.Size, &i.Order.Price, &i.Order.ReduceOnly,
+			&key, &nonce, &hash, &expires, &i.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
 	}
 	i.Boundary, i.CreatedAt = value(boundary).UTC(), i.CreatedAt.UTC()
+	i.Signed = live.Signed{Key: value(key), Nonce: value(nonce), Hash: value(hash), Expires: value(expires).UTC()}
 	return &i, nil
 }
 
