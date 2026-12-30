@@ -24,11 +24,9 @@ import (
 
 // ledger is the part of store.Store that bot paper uses.
 type ledger interface {
-	Lock(ctx context.Context, id string) error
+	connection
 	Account(ctx context.Context, id string, marketID int, capital float64, now time.Time) (paper.State, error)
 	Write(ctx context.Context, id, strategySHA256 string, before, after paper.State, events []paper.Events) error
-	Broken() bool
-	Close(ctx context.Context) error
 }
 
 // These are variables for the tests.
@@ -41,12 +39,7 @@ var (
 		return s, nil
 	}
 	paperClock settle.Clock = settle.SystemClock{}
-	// storeRetry is the time between tries to reach the database again.
-	storeRetry = 30 * time.Second
 )
-
-// storeTimeout is how long one write may take.
-const storeTimeout = 30 * time.Second
 
 // paperTrade runs the paper engine until interrupted. Exit codes: 0
 // interrupted, 1 the strategy is invalid, the account or the market cannot be
@@ -111,14 +104,14 @@ func paperUntil(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return fail(1, err)
 	}
 
-	b := &book{url: url, id: money.AccountID, strategy: r.StrategySHA256, log: stderr}
+	b := newBook(url, money.AccountID, r.StrategySHA256, stderr)
 	defer b.close()
 	if err := b.open(ctx); errors.Is(err, store.ErrLocked) {
 		return fail(1, err)
 	} else if err != nil {
 		return fail(2, err)
 	}
-	state, err := b.ledger.Account(ctx, money.AccountID, r.MarketID, money.InitialCapital, paperClock.Now().Truncate(time.Hour))
+	state, err := b.conn.Account(ctx, money.AccountID, r.MarketID, money.InitialCapital, paperClock.Now().Truncate(time.Hour))
 	if err != nil {
 		return fail(1, err)
 	}
@@ -138,71 +131,20 @@ func paperUntil(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	return fail(1, err)
 }
 
-// book stores the steps of one account, and connects again when the
-// connection was lost: the computer may sleep between two steps.
+// book stores the steps of one account.
 type book struct {
-	url, id, strategy string
-	log               io.Writer
-	ledger            ledger // nil while not connected
+	link[ledger]
+	strategy string
 }
 
-// open connects and takes the account's lock.
-func (b *book) open(ctx context.Context) error {
-	l, err := openLedger(ctx, b.url)
-	if err != nil {
-		return err
-	}
-	// The server can take a moment to notice that an earlier process ended.
-	for try := 1; ; try++ {
-		if err = l.Lock(ctx, b.id); !errors.Is(err, store.ErrLocked) || try == 5 {
-			break
-		}
-		if end := settle.WaitUntil(ctx, time.Now().Add(storeRetry/30)); end != nil {
-			err = end
-			break
-		}
-	}
-	if err != nil {
-		_ = l.Close(context.WithoutCancel(ctx)) // the first error says more
-		return err
-	}
-	b.ledger = l
-	return nil
+func newBook(url, id, strategy string, log io.Writer) *book {
+	dial := func(ctx context.Context) (ledger, error) { return openLedger(ctx, url) }
+	return &book{link: link[ledger]{id: id, log: log, dial: dial}, strategy: strategy}
 }
 
-func (b *book) close() {
-	if b.ledger != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = b.ledger.Close(ctx) // everything is committed
-		b.ledger = nil
-	}
-}
-
-// save stores one step. It is a runner.SaveFunc. While the database cannot be
-// reached it tries again: Write can be repeated without booking twice.
+// save stores one step. It is a runner.SaveFunc.
 func (b *book) save(ctx context.Context, before, after paper.State, events []paper.Events) error {
-	for {
-		var err error
-		if b.ledger == nil {
-			err = b.open(ctx)
-		}
-		if err == nil {
-			// An interrupt must not leave open whether the step is stored.
-			limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
-			err = b.ledger.Write(limited, b.id, b.strategy, before, after, events)
-			cancel()
-			if err == nil {
-				return nil
-			}
-			if !b.ledger.Broken() {
-				return err // such as ErrConflict: it would only repeat
-			}
-			b.close()
-		}
-		fmt.Fprintf(b.log, "%v; trying again in %v\n", err, storeRetry)
-		if err := settle.WaitUntil(ctx, time.Now().Add(storeRetry)); err != nil {
-			return err
-		}
-	}
+	return b.write(ctx, func(ctx context.Context, l ledger) error {
+		return l.Write(ctx, b.id, b.strategy, before, after, events)
+	})
 }
