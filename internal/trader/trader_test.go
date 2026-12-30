@@ -34,7 +34,8 @@ type world struct {
 	created  time.Time
 	progress live.Progress
 	log      []string
-	cut      string // the write to end at, such as "after order 1"
+	cut      string           // the write to end at, such as "after order 1"
+	signed   map[string]*sent // by hash, for the live venue
 }
 
 func (w *world) Now() time.Time { return w.now }
