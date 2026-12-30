@@ -201,6 +201,14 @@ func TestLoadRefuses(t *testing.T) {
 	}
 }
 
+// The private key 1 has a known address in the SDK's own tests.
+func TestAddress(t *testing.T) {
+	k := load(t, keyFile(t, strings.Repeat("0", 63)+"1", 0o600), Mainnet)
+	if got := k.Address(); got != "0xc7cddbf948d1f78144306ac73f197482fe035c2a" {
+		t.Errorf("Address = %s", got)
+	}
+}
+
 func TestKeyIsNotPrinted(t *testing.T) {
 	path, _, _ := throwaway(t)
 	k := load(t, path, Testnet)
