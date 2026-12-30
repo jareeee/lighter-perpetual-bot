@@ -3,6 +3,7 @@ package lighter
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,9 +63,11 @@ func TestNextNonce(t *testing.T) {
 }
 
 func TestTx(t *testing.T) {
-	found := func(status string) string {
-		return `{"code": 200, "hash": "abc", "nonce": 9, "event_info": "{\"ae\": \"dummy reason\"}", "status": ` + status + `}`
+	with := func(status, event string) string {
+		return `{"code": 200, "hash": "abc", "nonce": 9, "event_info": ` + strconv.Quote(event) + `, "status": ` + status + `}`
 	}
+	found := func(status string) string { return with(status, `{"m": 7, "ae": ""}`) }
+	failed := Tx{Status: TxFailed, At: day, Nonce: 9, Reason: "dummy reason"}
 	tests := []struct {
 		name string
 		code int
@@ -72,8 +75,12 @@ func TestTx(t *testing.T) {
 		want Tx
 		err  string
 	}{
-		{"failed", 200, found("0"), Tx{Status: TxFailed, At: day, Nonce: 9, Reason: "dummy reason"}, ""},
-		{"failed without a reason", 200, `{"code": 200, "hash": "abc", "nonce": 9, "event_info": "", "status": 0}`, Tx{Status: TxFailed, At: day, Nonce: 9}, ""},
+		{"failed", 200, with("0", `{"ae": "dummy reason"}`), failed, ""},
+		{"refused", 200, with("0", `{"code": 1, "message": "dummy reason"}`), failed, ""},
+		{"failed without a reason", 200, with("0", ""), Tx{Status: TxFailed, At: day, Nonce: 9}, ""},
+		{"in a block without effect", 200, with("2", `{"ae": "dummy reason"}`), failed, ""},
+		{"in a new block without effect", 200, with("3", `{"ae": "dummy reason"}`), failed, ""},
+		{"an unreadable event", 200, with("2", `{"ae`), Tx{}, "event"},
 		{"pending", 200, found("1"), Tx{Status: TxPending, At: day, Nonce: 9}, ""},
 		{"executed", 200, found("2"), Tx{Status: TxExecuted, At: day, Nonce: 9}, ""},
 		{"executed, not final", 200, found("3"), Tx{Status: TxExecuted, At: day, Nonce: 9}, ""},

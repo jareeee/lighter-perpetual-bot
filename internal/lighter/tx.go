@@ -1,6 +1,7 @@
 package lighter
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -61,7 +62,7 @@ const (
 	// be on its way.
 	TxNotFound TxStatus = iota
 	TxPending
-	TxFailed
+	TxFailed   // without effect; only NextNonce tells whether it used up its nonce
 	TxExecuted // for an order: even if nothing of it filled
 )
 
@@ -107,18 +108,27 @@ func (c *Client) Tx(ctx context.Context, hash string, after time.Time) (Tx, erro
 		return Tx{}, errors.New("lighter: transaction: the response is for another one, or has no status or nonce")
 	}
 	tx.Nonce = *resp.Nonce
+	// One form is for a transaction that failed when it was applied, the
+	// other for one that was refused before.
+	var event struct {
+		Failure string `json:"ae"`
+		Refusal string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(resp.Event), &event); err != nil && resp.Event != "" {
+		return Tx{}, fmt.Errorf("lighter: transaction: event: %w", err)
+	}
+	tx.Reason = cmp.Or(event.Failure, event.Refusal)
 	switch *resp.Status {
 	case 0:
 		tx.Status = TxFailed
-		var event struct {
-			Reason string `json:"ae"`
-		}
-		_ = json.Unmarshal([]byte(resp.Event), &event) // it only explains
-		tx.Reason = event.Reason
 	case 1:
 		tx.Status = TxPending
 	case 2, 3: // 3 is executed too, but not yet in a final block
 		tx.Status = TxExecuted
+		// It can be in a block and still have done nothing.
+		if tx.Reason != "" {
+			tx.Status = TxFailed
+		}
 	default:
 		return Tx{}, fmt.Errorf("lighter: transaction: unknown status %d", *resp.Status)
 	}
