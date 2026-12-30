@@ -91,13 +91,15 @@ const (
 )
 
 func TestMigrationNames(t *testing.T) {
-	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
-	if err != nil || len(names) == 0 {
-		t.Fatalf("migrations = %v, %v", names, err)
-	}
-	for i, name := range names {
-		if want := fmt.Sprintf("migrations/%03d_", i+1); !strings.HasPrefix(name, want) {
-			t.Errorf("migration %d is %s, want %s*", i+1, name, want)
+	for _, m := range []series{paperSeries, liveSeries} {
+		names, err := fs.Glob(migrationFiles, m.dir+"/*.sql")
+		if err != nil || len(names) == 0 {
+			t.Fatalf("migrations = %v, %v", names, err)
+		}
+		for i, name := range names {
+			if want := fmt.Sprintf("%s/%03d_", m.dir, i+1); !strings.HasPrefix(name, want) {
+				t.Errorf("migration %d is %s, want %s*", i+1, name, want)
+			}
 		}
 	}
 }
@@ -137,13 +139,13 @@ func TestMigrateFailure(t *testing.T) {
 	t.Parallel()
 	conn := connect(t, testURL(t))
 	good, bad := "CREATE TABLE a ()", "CREATE TABLE b (); SELECT 1/0"
-	if err := migrate(t.Context(), conn, []string{good, bad}); err == nil {
+	if err := paperSeries.migrate(t.Context(), conn, []string{good, bad}); err == nil {
 		t.Fatal("a broken migration gave no error")
 	}
 	if got := query(t, conn, tables); got != "a schema_migrations" {
 		t.Errorf("tables after a broken second migration = %s", got)
 	}
-	if err := migrate(t.Context(), conn, []string{good, "CREATE TABLE b ()"}); err != nil {
+	if err := paperSeries.migrate(t.Context(), conn, []string{good, "CREATE TABLE b ()"}); err != nil {
 		t.Errorf("after the fix: %v", err)
 	}
 }
@@ -210,17 +212,35 @@ func TestAccountWithPosition(t *testing.T) {
 	}
 }
 
+// constraintTest is a statement and the constraint that refuses it, empty if
+// none does.
+type constraintTest struct {
+	name, sql, constraint string
+}
+
+// checkConstraints runs the statements in order, each on what the ones before
+// it left.
+func checkConstraints(t *testing.T, conn *pgx.Conn, tests []constraintTest) {
+	t.Helper()
+	for _, tt := range tests {
+		_, err := conn.Exec(t.Context(), tt.sql)
+		var refused *pgconn.PgError
+		switch {
+		case tt.constraint == "" && err != nil:
+			t.Errorf("%s: %v", tt.name, err)
+		case tt.constraint != "" && (!errors.As(err, &refused) || refused.ConstraintName != tt.constraint):
+			t.Errorf("%s: error %v, want one from %s", tt.name, err, tt.constraint)
+		}
+	}
+}
+
 func TestConstraints(t *testing.T) {
 	t.Parallel()
 	s := open(t, testURL(t))
 	if _, err := s.Account(t.Context(), "a", 3, 1000, start); err != nil {
 		t.Fatal(err)
 	}
-	tests := []struct {
-		name       string
-		sql        string
-		constraint string // the one that refuses the row, empty if none does
-	}{
+	checkConstraints(t, s.conn, []constraintTest{
 		{"closed position", "INSERT INTO positions VALUES ('a', '2026-01-01', 1, 1, 1, '2026-01-02', 'liquidation')", ""},
 		{"open position", "INSERT INTO positions VALUES ('a', '2026-01-02', 1, 1, 1)", ""},
 		{"second open position", "INSERT INTO positions VALUES ('a', '2026-01-03', 1, 1, 1)", "positions_one_open"},
@@ -243,17 +263,7 @@ func TestConstraints(t *testing.T) {
 		{"neither direction nor reason", "UPDATE decisions SET direction = NULL, reason = NULL", "decisions_direction_or_reason"},
 		{"snapshot", "INSERT INTO equity_snapshots VALUES ('a', '2026-01-01', 'hourly', 1, -1, 1)", ""},
 		{"snapshot twice", "INSERT INTO equity_snapshots SELECT * FROM equity_snapshots", "equity_snapshots_pkey"},
-	}
-	for _, tt := range tests {
-		_, err := s.conn.Exec(t.Context(), tt.sql)
-		var refused *pgconn.PgError
-		switch {
-		case tt.constraint == "" && err != nil:
-			t.Errorf("%s: %v", tt.name, err)
-		case tt.constraint != "" && (!errors.As(err, &refused) || refused.ConstraintName != tt.constraint):
-			t.Errorf("%s: error %v, want one from %s", tt.name, err, tt.constraint)
-		}
-	}
+	})
 }
 
 func TestErrorsHideSecrets(t *testing.T) {
