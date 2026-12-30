@@ -42,8 +42,9 @@ func (p Pair) Verdict() Verdict {
 	return Same
 }
 
-// Cost is what the fills of a Pair, or of several, cost against the price at
-// the decision, which is the price that paper fills at.
+// Cost is what the fills of a Pair, or of several, cost against the price of
+// the account's own decision. Paper reads its price by the same rule, but at
+// a moment of its own, so the two can differ.
 type Cost struct {
 	Fills int
 	Paid  float64 // USD, above 0 if the fills were worse

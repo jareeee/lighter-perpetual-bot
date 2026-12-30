@@ -94,7 +94,7 @@ go run ./cmd/bot shadow
 
 ## Comparing the two: `bot compare`
 
-`bot compare` lists each boundary since both accounts have decisions: what paper decided, what shadow decided, and what the fills cost against the price at the decision.
+`bot compare` lists each boundary since both accounts have decisions: what paper decided, what shadow decided, and what shadow's fills cost against the last trade price that it read for its decision.
 
 ```sh
 set -a; . ./.env; set +a
@@ -102,8 +102,8 @@ go run ./cmd/bot compare
 ```
 
 - `same` means the same direction from the same settled close and the same strategy file. `neither` means that neither had a decision, such as after a gap. `missing` means that one of the two has nothing stored for the boundary, which is normal for some seconds after it.
-- The cost is for one way, in basis points of the traded value. Above 0, the fills were worse than the price that paper fills at.
-- It only reads, so paper and shadow can keep running.
+- The cost is for one way, in basis points of the traded value. Above 0, the fills were worse than that price. Paper reads its own price by the same rule, a moment earlier or later, so the two can differ.
+- It only reads and does not migrate the database, so paper and shadow can keep running, also from an older binary.
 - The output shows directions. **Do not share it.**
 - Exit codes: `0` every boundary is the same or has no decision, `1` one differs or is missing, `2` usage, or no database.
 

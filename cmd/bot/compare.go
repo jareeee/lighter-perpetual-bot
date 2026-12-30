@@ -18,12 +18,12 @@ import (
 
 // loadPairs is a variable for the tests.
 var loadPairs = func(ctx context.Context, url, paperAccount, account string) (pairs []live.Pair, sizeDecimals, priceDecimals int, err error) {
-	l, err := store.OpenLive(ctx, url)
+	r, err := store.OpenReader(ctx, url)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	defer func() { _ = l.Close(context.WithoutCancel(ctx)) }()
-	return l.Pairs(ctx, paperAccount, account)
+	defer func() { _ = r.Close(context.WithoutCancel(ctx)) }()
+	return r.Pairs(ctx, paperAccount, account)
 }
 
 // compare lists the decisions of a paper account next to those of a shadow or

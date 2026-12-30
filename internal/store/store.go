@@ -36,6 +36,23 @@ func Open(ctx context.Context, url string) (*Store, error) {
 
 // openAt connects and brings one series of tables to its newest version.
 func openAt(ctx context.Context, url string, tables series) (*pgx.Conn, error) {
+	conn, err := dial(ctx, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	all, err := tables.files()
+	if err == nil {
+		err = tables.migrate(ctx, conn, all)
+	}
+	if err != nil {
+		_ = conn.Close(ctx) // the first error says more
+		return nil, err
+	}
+	return conn, nil
+}
+
+// dial connects, with settings for the session.
+func dial(ctx context.Context, url string, settings map[string]string) (*pgx.Conn, error) {
 	// pgx would take an empty URL as the local default database.
 	if url == "" {
 		return nil, errors.New("store: the database URL is empty")
@@ -46,17 +63,12 @@ func openAt(ctx context.Context, url string, tables series) (*pgx.Conn, error) {
 		// tell where the password is.
 		return nil, errors.New("store: the database URL is not valid")
 	}
+	for name, value := range settings {
+		config.RuntimeParams[name] = value
+	}
 	conn, err := pgx.ConnectConfig(ctx, config)
 	if err != nil {
 		return nil, connectError(ctx, err)
-	}
-	all, err := tables.files()
-	if err == nil {
-		err = tables.migrate(ctx, conn, all)
-	}
-	if err != nil {
-		_ = conn.Close(ctx) // the first error says more
-		return nil, err
 	}
 	return conn, nil
 }
