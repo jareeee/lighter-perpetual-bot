@@ -30,7 +30,10 @@ type Result struct {
 type Venue interface {
 	Account(ctx context.Context, after time.Time) (Account, error)
 	Book(ctx context.Context, after time.Time) (lighter.Book, error)
-	// Place sends an order that is stored already, and returns once its
+	// Sign returns the order with what will name its transaction. It is
+	// stored before Place sends it.
+	Sign(i live.Intent) (live.Intent, error)
+	// Place sends an order that Sign returned and that is stored already, and returns once its
 	// result is final. An error means that the result is not known.
 	Place(ctx context.Context, i live.Intent) (Result, error)
 	// Recover returns what became of an order that was left without a

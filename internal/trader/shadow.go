@@ -63,6 +63,9 @@ func (s *Shadow) Book(ctx context.Context, after time.Time) (lighter.Book, error
 	return b, nil
 }
 
+// Sign has nothing to add: there is no transaction.
+func (s *Shadow) Sign(i live.Intent) (live.Intent, error) { return i, nil }
+
 // Place fills the order from the book that was read last.
 func (s *Shadow) Place(_ context.Context, i live.Intent) (Result, error) {
 	fills, err := live.Match(i.ClientOrderID, i.Order, s.book, s.market)

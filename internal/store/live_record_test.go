@@ -88,6 +88,40 @@ func TestLiveProgress(t *testing.T) {
 	twice("the equity", func() error { return l.Equity(ctx, "s", at, 1000, 50) })
 }
 
+// What is needed to find out what became of an order is there after a crash.
+func TestLiveSignedOrder(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	l := openLive(t, testURL(t))
+	a := shadow
+	a.ID, a.Mode, a.InitialEquity = "t", "testnet", 0
+	_, err := l.Account(ctx, a)
+	if err := errors.Join(err, l.Decide(ctx, "t", sha, paper.Decision{Boundary: start, Direction: 1, Close: 99, Price: 100, At: start})); err != nil {
+		t.Fatal(err)
+	}
+	i := live.Intent{ClientOrderID: 5, Purpose: live.PurposeBoundary, Boundary: start, Attempt: 1, Order: live.Order{Buy: true, Size: 100, Price: 10100}, CreatedAt: start}
+	if err := l.Intend(ctx, "t", "testnet", i); err == nil {
+		t.Error("stored an order without a signature")
+	}
+	i.Signed = live.Signed{Key: 200, Nonce: 0, Hash: "abc", Expires: start.Add(30 * time.Second)}
+	for range 2 {
+		if err := l.Intend(ctx, "t", "testnet", i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := i
+	other.Signed.Hash = "def"
+	if err := l.Intend(ctx, "t", "testnet", other); !errors.Is(err, ErrConflict) {
+		t.Errorf("another transaction for the same order: %v, want ErrConflict", err)
+	}
+	if p, err := l.Progress(ctx, "t"); err != nil || p.Open == nil || !reflect.DeepEqual(*p.Open, i) {
+		t.Errorf("progress = %+v, %v; want the order %+v", p, err, i)
+	}
+	if err := l.Settle(ctx, "t", 5, live.Failed, start, nil); err != nil {
+		t.Error(err)
+	}
+}
+
 // If the fills cannot be stored, neither is the outcome.
 func TestLiveSettleIsOneStep(t *testing.T) {
 	t.Parallel()
