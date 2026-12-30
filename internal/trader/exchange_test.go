@@ -15,7 +15,10 @@ import (
 	"github.com/jareeee/lighter-perpetual-bot/internal/signer"
 )
 
-var errLost = errors.New("the connection was lost")
+var (
+	errLost   = fmt.Errorf("the connection was lost: %w", io.ErrUnexpectedEOF)
+	errStatus = errors.New("unknown status")
+)
 
 // sent is an order on its way to the exchange, or done.
 type sent struct {
@@ -49,6 +52,8 @@ type fakeLighter struct {
 	size      int64         // the most that fills; -1 for nothing
 	txLag     time.Duration // how long the lookups are behind
 	nonceLag  time.Duration
+	oldNonce  bool  // the first read after its expiry is an old copy
+	status    error // of every lookup of an order
 	tradesLag time.Duration
 	slip      float64 // how far beyond 100 it fills
 	posLag    time.Duration
@@ -130,6 +135,13 @@ func (f *fakeLighter) NextNonce(_ context.Context, _ int64, _ uint8, after time.
 	if !f.ask() {
 		return 0, errLost
 	}
+	if len(f.orders) > 0 && f.oldNonce && f.now().After(f.orders[0].expires) {
+		f.oldNonce = false
+		if !after.IsZero() {
+			return 0, lighter.ErrStale
+		}
+		return f.orders[0].nonce, nil
+	}
 	nonce := f.nonce
 	if len(f.orders) > 0 && nonce > f.orders[0].nonce && f.now().Before(f.orders[0].done.Add(f.nonceLag)) {
 		nonce = f.orders[0].nonce
@@ -186,6 +198,9 @@ func (f *fakeLighter) Tx(_ context.Context, h string, after time.Time) (lighter.
 func (f *fakeLighter) Order(_ context.Context, token string, _, id int64, after time.Time) (lighter.Order, bool, error) {
 	if !f.ask() || token == "" {
 		return lighter.Order{}, false, errLost
+	}
+	if f.status != nil {
+		return lighter.Order{}, false, f.status
 	}
 	s := f.find(id)
 	if s == nil || s.tx.Status != lighter.TxExecuted {
@@ -282,6 +297,8 @@ func TestExchangeFaults(t *testing.T) {
 		{"a slow lookup", func(f *fakeLighter) { f.txLag = 8 * time.Second }, 1, nil, nil},
 		{"a slow lookup of an order that executed late", func(f *fakeLighter) { f.delay, f.txLag = 27*time.Second, 9*time.Second }, 1, nil, nil},
 		{"slow lookups of an order that executed late", func(f *fakeLighter) { f.delay, f.txLag, f.nonceLag = 27*time.Second, 12*time.Second, 12*time.Second }, 1, nil, nil},
+		{"an old copy of the nonce", func(f *fakeLighter) { f.delay, f.txLag, f.oldNonce = 27*time.Second, 25*time.Second, true }, 1, nil, nil},
+		{"an answer that makes no sense", func(f *fakeLighter) { f.status = errStatus }, 1, ErrUnsettled, ErrUnsettled},
 		{"slow trades", func(f *fakeLighter) { f.tradesLag = 20 * time.Second }, 1, nil, nil},
 		{"filled beyond its limit", func(f *fakeLighter) { f.slip = 2 }, 1, ErrUnsettled, ErrUnsettled},
 		{"a slow account", func(f *fakeLighter) { f.posLag = 20 * time.Second }, 1, nil, nil},
@@ -351,6 +368,18 @@ func TestExchangeAfterACrash(t *testing.T) {
 					t.Errorf("%s, %v later: %v; the exchange is at %d, the ledger at %d, with %d orders", cut, later, err, f.position, w.position(), f.sends)
 				}
 			}
+		}
+	}
+	// The order is on its way, and nobody waits for it any more.
+	for _, later := range []time.Duration{time.Second, 25 * time.Second, 5 * time.Minute} {
+		w, f := newLive(t, func(f *fakeLighter) { f.delay, f.noAnswer = 27*time.Second, true })
+		w.cut = "waiting for an order"
+		if err := w.stepLive(f); !errors.Is(err, errCut) || f.sends != 1 || f.position != 0 || w.progress.Open == nil {
+			t.Fatalf("%v after %d orders, at %d, open %+v", err, f.sends, f.position, w.progress.Open)
+		}
+		w.cut, w.now = "", w.now.Add(later)
+		if err := w.stepLive(f); err != nil || f.position != 1000 || w.position() != 1000 || f.sends != 1 {
+			t.Errorf("on its way, %v later: %v; the exchange is at %d, the ledger at %d, with %d orders", later, err, f.position, w.position(), f.sends)
 		}
 	}
 }

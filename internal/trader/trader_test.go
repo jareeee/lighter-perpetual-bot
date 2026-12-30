@@ -41,6 +41,9 @@ type world struct {
 func (w *world) Now() time.Time { return w.now }
 
 func (w *world) WaitUntil(ctx context.Context, t time.Time) error {
+	if w.cut == "waiting for an order" && w.progress.Open != nil {
+		return errCut
+	}
 	if t.After(w.now) {
 		w.now = t
 	}
