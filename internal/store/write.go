@@ -25,8 +25,12 @@ const accountLock int32 = 1
 // or the end of the process. It does not wait: if another one has the lock,
 // it returns ErrLocked. After a Close, Postgres can take a moment to let go.
 func (s *Store) Lock(ctx context.Context, id string) error {
+	return lock(ctx, s.conn, accountLock, id)
+}
+
+func lock(ctx context.Context, conn *pgx.Conn, class int32, id string) error {
 	var locked bool
-	if err := s.conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1, hashtext($2))", accountLock, id).Scan(&locked); err != nil {
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1, hashtext($2))", class, id).Scan(&locked); err != nil {
 		return fmt.Errorf("store: locking the account: %w", err)
 	}
 	if !locked {
