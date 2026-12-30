@@ -20,6 +20,7 @@ type Specs struct {
 	MaintenanceMargin float64 // below this, the position is liquidated
 	LiquidationFee    float64 // at most this is charged on a liquidation
 	SizeDecimals      int     // a size is a multiple of 10^-SizeDecimals
+	PriceDecimals     int     // a price is a multiple of 10^-PriceDecimals
 	MinBase           float64 // the smallest order, in the base asset
 	MinQuote          float64 // the smallest order, in the quote asset
 }
@@ -55,14 +56,15 @@ type wireSpecs struct {
 	MaintenanceMargin *int   `json:"maintenance_margin_fraction"`
 	LiquidationFee    string `json:"liquidation_fee"` // in percent
 	SizeDecimals      *int   `json:"supported_size_decimals"`
+	PriceDecimals     *int   `json:"supported_price_decimals"`
 	MinBase           string `json:"min_base_amount"`
 	MinQuote          string `json:"min_quote_amount"`
 }
 
 // specs checks and converts the rules.
 func (w wireSpecs) specs() (Specs, error) {
-	if w.MinInitialMargin == nil || w.MaintenanceMargin == nil || w.SizeDecimals == nil {
-		return Specs{}, errors.New("a margin fraction or the size decimals are missing")
+	if w.MinInitialMargin == nil || w.MaintenanceMargin == nil || w.SizeDecimals == nil || w.PriceDecimals == nil {
+		return Specs{}, errors.New("a margin fraction or the size or price decimals are missing")
 	}
 	initial, maintenance := *w.MinInitialMargin, *w.MaintenanceMargin
 	// A position opened at the highest leverage must not be liquidated at
@@ -73,10 +75,14 @@ func (w wireSpecs) specs() (Specs, error) {
 	if *w.SizeDecimals < 0 || *w.SizeDecimals > 18 {
 		return Specs{}, fmt.Errorf("size decimals %d are not in 0 to 18", *w.SizeDecimals)
 	}
+	if *w.PriceDecimals < 0 || *w.PriceDecimals > 18 {
+		return Specs{}, fmt.Errorf("price decimals %d are not in 0 to 18", *w.PriceDecimals)
+	}
 	s := Specs{
 		MinInitialMargin:  float64(initial) / marginUnit,
 		MaintenanceMargin: float64(maintenance) / marginUnit,
 		SizeDecimals:      *w.SizeDecimals,
+		PriceDecimals:     *w.PriceDecimals,
 	}
 	percent, err := parseFinite(w.LiquidationFee)
 	if err != nil {
