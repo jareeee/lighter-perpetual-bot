@@ -90,7 +90,7 @@ After a crash, the start goes through the open intents from step 4 on, before an
 
 **Shadow and testnet**
 
-- **`bot shadow`** runs the whole path on mainnet data with no key. A virtual account takes the place of the exchange: orders fill against the real order book, read at that moment. It therefore goes through opens, resizes and flips, not only the first open.
+- **`bot shadow`** runs the whole path on mainnet data with no key. A virtual account takes the place of the exchange: orders fill against the real order book, read at that moment. It therefore goes through opens, resizes and flips, not only the first open. It leaves out funding, liquidation, the margin check, and a move of the market while an order is on its way: an order fills against the same book that set its limit price.
 - **`bot drill`** runs on testnet only, and refuses mainnet. It goes through a fixed list of directions in minutes: open, resize, flip, close, kill, and a restart in the middle of an order. It needs no strategy. The user starts it.
 - **`bot compare`** lists, per boundary, the decision of paper against that of shadow or live, and the distance between the fill price and the price at the decision. It is for the user's eyes: the output is not shared.
 - `bot paper` keeps running next to both as the yardstick.

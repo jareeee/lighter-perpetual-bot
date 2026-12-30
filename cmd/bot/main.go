@@ -22,6 +22,10 @@ Commands:
           Runs until interrupted and keeps the account in $DATABASE_URL.
           bot paper [--strategy FILE] [--snapshots DIR]
           The PAPER_* variables have the money settings (see .env.example).
+  shadow  Trade like bot live, but on a virtual account: the orders fill against
+          Lighter's real order book and none is sent. Needs no key.
+          bot shadow [--strategy FILE] [--snapshots DIR]
+          The LIVE_* and SHADOW_* variables have the money settings.
   replay  Run the paper engine again on the responses that bot paper recorded,
           without the network, print its trades and check them.
           bot replay [--strategy FILE] [--snapshots DIR] [--account ID]
@@ -50,6 +54,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return fetch(args[1:], stdout, stderr)
 	case "paper":
 		return paperTrade(args[1:], stdout, stderr)
+	case "shadow":
+		return shadowTrade(args[1:], stdout, stderr)
 	case "replay":
 		return replay(args[1:], stdout, stderr)
 	case "probe-settle":
