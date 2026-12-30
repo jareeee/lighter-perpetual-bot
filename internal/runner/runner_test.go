@@ -233,6 +233,31 @@ func TestDecisionPrice(t *testing.T) {
 	}
 }
 
+// A decision needs no account, so that shadow and live can use the same one.
+func TestDecide(t *testing.T) {
+	e := &exchange{t: b0, falling: true}
+	d, prices, err := testRunner(t, e).Decide(t.Context(), b0)
+	want := paper.Decision{Boundary: b0, Direction: -1, Close: 1001, Price: 1000, At: b0.Add(12 * time.Second)}
+	if err != nil || d != want {
+		t.Errorf("got %+v, %v; want %+v", d, err, want)
+	}
+	if prices.Mark != 1001 || prices.Last != d.Price || !prices.At.Equal(d.At) {
+		t.Errorf("prices = %+v", prices)
+	}
+
+	e = &exchange{t: b0, fail: func(string, map[string]string, time.Time) error { return errors.New("offline") }}
+	d, prices, err = testRunner(t, e).Decide(t.Context(), b0)
+	if err != nil || d != (paper.Decision{Boundary: b0, Reason: ReasonNotSettled}) || prices != (lighter.Prices{}) {
+		t.Errorf("offline: got %+v, %+v, %v", d, prices, err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if d, _, err := testRunner(t, &exchange{t: b0}).Decide(ctx, b0); !errors.Is(err, context.Canceled) || d != (paper.Decision{}) {
+		t.Errorf("interrupted: got %+v, %v", d, err)
+	}
+}
+
 func TestStepFails(t *testing.T) {
 	// The missed boundary is still recorded when the hours cannot be read.
 	at := b0.Add(12*time.Hour + 20*time.Minute)
