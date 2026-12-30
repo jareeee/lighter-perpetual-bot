@@ -1,0 +1,16 @@
+# The default rules find a key only next to a word such as "key". Lighter's
+# API keys are plain hex, so a key file, or a key in a test, has none.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "lighter-api-key"
+description = "64 (ECDSA) or 80 (Schnorr) hex digits, as in a Lighter API key"
+regex = '''(?i)(?:^|[^0-9a-z])((?:0x)?(?:[0-9a-f]{80}|[0-9a-f]{64}))(?:[^0-9a-z]|$)'''
+secretGroup = 1
+entropy = 3
+
+# Hashes of strategy files and of container images look the same.
+[[rules.allowlists]]
+regexTarget = "line"
+regexes = ['''(?i)sha256["']?\s*:\s*["']?[0-9a-f]{64}\b''']

@@ -3,10 +3,23 @@ version: "2"
 linters:
   default: standard
   enable:
+    - depguard
     - errorlint
     - gocritic
     - misspell
   settings:
+    depguard:
+      rules:
+        # Lighter's SDK can also sign withdrawals, transfers and key changes.
+        sdk:
+          files: ["!**/internal/signer/*.go"]
+          deny:
+            - pkg: github.com/elliottech/lighter-go
+              desc: only internal/signer may use the SDK
+        sdk-http:
+          deny:
+            - pkg: github.com/elliottech/lighter-go/client
+              desc: its HTTP client has no context and a global cache
     errcheck:
       # CLI output to stdout/stderr: a failed write has no useful recovery.
       exclude-functions:
