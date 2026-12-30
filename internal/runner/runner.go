@@ -125,19 +125,48 @@ func (r Runner) hourly(ctx context.Context, s paper.State, now time.Time) (paper
 	return s.Advance(rules, hours, paper.Mark{Price: prices.Mark, At: prices.At})
 }
 
-// boundary decides at b. Whatever goes wrong with the data within the limit
-// is a reason for no decision; an error means that ctx ended or a bug.
+// boundary applies the decision at b to the account.
 func (r Runner) boundary(ctx context.Context, s paper.State, b time.Time) (paper.State, []paper.Events, error) {
-	none := func(reason string, err error) (paper.State, []paper.Events, error) {
-		if ctx.Err() != nil {
+	d, prices, err := r.Decide(ctx, b)
+	if err != nil {
+		return s, nil, err
+	}
+	rules, advanced := r.Rules, s
+	var events []paper.Events
+	if d.Reason == "" {
+		var hours []paper.Hour
+		rules, hours, err = r.since(ctx, b.Add(r.Settle.Limit), s.CheckedTo, b)
+		if err != nil && ctx.Err() != nil {
 			return s, nil, ctx.Err()
+		} else if err != nil {
+			d = r.none(b, ReasonNoData, err)
+		} else {
+			// The outgoing position pays the funding at the boundary.
+			var ev paper.Events
+			advanced, ev, err = s.Advance(rules, hours, paper.Mark{Price: prices.Mark, At: prices.At})
+			if err != nil {
+				return s, nil, err
+			}
+			events = append(events, ev)
 		}
-		r.logf("no decision at %s: %v", b.Format(time.RFC3339), err)
-		next, ev, err := s.Decide(r.Rules, paper.Decision{Boundary: b, Reason: reason})
-		if err != nil {
-			return s, nil, err
+	}
+	next, ev, err := advanced.Decide(rules, d)
+	if err != nil {
+		return s, nil, err
+	}
+	return next, append(events, ev), nil
+}
+
+// Decide works out the decision at boundary b, and the prices right after
+// its close settled. It knows nothing of an account. Whatever goes wrong
+// with the data within the limit is a reason for no decision; an error means
+// that ctx ended or a bug.
+func (r Runner) Decide(ctx context.Context, b time.Time) (paper.Decision, lighter.Prices, error) {
+	none := func(reason string, err error) (paper.Decision, lighter.Prices, error) {
+		if ctx.Err() != nil {
+			return paper.Decision{}, lighter.Prices{}, ctx.Err()
 		}
-		return next, []paper.Events{ev}, nil
+		return r.none(b, reason, err), lighter.Prices{}, nil
 	}
 
 	var settledAt time.Time // when Lighter gave the response that confirmed the close
@@ -169,24 +198,17 @@ func (r Runner) boundary(ctx context.Context, s paper.State, b time.Time) (paper
 	if errors.As(err, &input) {
 		return none(input.Code, err)
 	} else if err != nil {
-		return s, nil, err
+		return paper.Decision{}, lighter.Prices{}, err
 	}
-	rules, hours, err := r.since(ctx, deadline, s.CheckedTo, b)
-	if err != nil {
-		return none(ReasonNoData, err)
-	}
-	// The outgoing position pays the funding at the boundary.
-	advanced, ev, err := s.Advance(rules, hours, paper.Mark{Price: prices.Mark, At: prices.At})
-	if err != nil {
-		return s, nil, err
-	}
-	next, decided, err := advanced.Decide(rules, paper.Decision{
+	return paper.Decision{
 		Boundary: b, Direction: result.Direction, Close: settled.Close, Price: prices.Last, At: prices.At,
-	})
-	if err != nil {
-		return s, nil, err
-	}
-	return next, []paper.Events{ev, decided}, nil
+	}, prices, nil
+}
+
+// none is the outcome of a boundary without a decision.
+func (r Runner) none(b time.Time, reason string, err error) paper.Decision {
+	r.logf("no decision at %s: %v", b.Format(time.RFC3339), err)
+	return paper.Decision{Boundary: b, Reason: reason}
 }
 
 // prices reads the current prices. They must not be from before after: the
