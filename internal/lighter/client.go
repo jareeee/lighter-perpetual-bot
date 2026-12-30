@@ -1,5 +1,6 @@
 // Package lighter reads Lighter's public REST API: markets, candles,
-// funding, prices and accounts. It needs no API key and never trades.
+// funding, prices, order books and accounts. It needs no API key and never
+// trades.
 package lighter
 
 import (
